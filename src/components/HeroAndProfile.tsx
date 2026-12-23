@@ -22,7 +22,7 @@ import {
   Eye,
   PenTool,
 } from 'lucide-react';
-import heroSanctuaryImg from '../assets/images/hero_library_sanctuary_1798032425368.jpg';
+const HERO_SANCTUARY_URL = '/hero-library-sanctuary.jpg';
 import {
   ActiveSection,
   Book,
@@ -74,6 +74,7 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
   const [reviewFilter, setReviewFilter] = useState<'all' | 'books' | 'top'>('all');
   const [heroIdx, setHeroIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const featuredStories = stories.filter((s) => s.featured).slice(0, 4);
   const heroStories = (settings.heroStoryIds || [])
@@ -107,8 +108,12 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
     Boolean(settings.heroBannerUrl) &&
     !settings.heroBannerUrl!.includes('20261007_144535.png') &&
     isSafeHttpUrl(heroSrc);
-  const activeHeroBg = hasCustomHeroBanner ? heroSrc : heroSanctuaryImg;
+  const activeHeroBg = hasCustomHeroBanner ? heroSrc : HERO_SANCTUARY_URL;
   const avatarSrc = withAssetVersion(settings.authorAvatarUrl, settings.assetVersion);
+
+  React.useEffect(() => {
+    setHeroImgFailed(false);
+  }, [activeHeroBg]);
 
   const islamicCount = books.filter((b) => b.category.includes('ইসলাম')).length;
   const magCount = books.filter((b) => b.category.includes('ম্যাগাজিন')).length;
@@ -127,12 +132,15 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
             key={`slide-story-${activeHeroStory.id}`}
             className="hero-slide-3d relative min-h-[360px] sm:min-h-[410px] flex items-center"
           >
-            <img
-              src={isSafeHttpUrl(activeHeroStory.coverUrl || '') ? activeHeroStory.coverUrl : activeHeroBg}
-              alt={activeHeroStory.title}
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover object-center opacity-50"
-            />
+            {!heroImgFailed && (
+              <img
+                src={isSafeHttpUrl(activeHeroStory.coverUrl || '') ? activeHeroStory.coverUrl : activeHeroBg}
+                alt={activeHeroStory.title}
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="absolute inset-0 w-full h-full object-cover object-center opacity-50"
+              />
+            )}
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
@@ -213,13 +221,16 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
             className="hero-slide-3d relative min-h-[430px] sm:min-h-[490px] flex items-stretch bg-[#0f1729]"
           >
             {/* Full-bleed golden literary sanctuary backdrop */}
-            <img
-              key={`hero-${settings.assetVersion}-${hasCustomHeroBanner ? 'custom' : 'sanctuary'}`}
-              src={activeHeroBg}
-              alt={settings.heroTitle}
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover object-[72%_42%]"
-            />
+            {!heroImgFailed && (
+              <img
+                key={`hero-${settings.assetVersion}-${hasCustomHeroBanner ? 'custom' : 'sanctuary'}`}
+                src={activeHeroBg}
+                alt={settings.heroTitle}
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="absolute inset-0 w-full h-full object-cover object-[72%_42%]"
+              />
+            )}
 
             {/* Architectural left-to-right gradient scrim for crisp Bengali legibility */}
             <div

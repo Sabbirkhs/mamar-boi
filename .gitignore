@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dev-dist/
+server.mjs
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local uploads & runtime artifacts
+uploads/
+.playwright-cli/
+.aistudio/
+*.zip
+*.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db

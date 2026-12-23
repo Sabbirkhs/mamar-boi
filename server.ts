@@ -695,10 +695,8 @@ async function startServer() {
   };
   app.get(['/dhushor', '/dhushor/*', '/library', '/library/*'], redirectToUnified);
 
-  // Untouched original MAMAR BOI Supabase app for full legacy Account/Writer/Admin parity
-  app.get(['/classic', '/classic/'], (_req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
-  });
+  // Redirect legacy /classic route to unified MAMAR BOI app
+  app.get(['/classic', '/classic/'], redirectToUnified);
 
   // Serve public static assets (icons, logo) cleanly in both dev & prod
   app.use(express.static(path.resolve(__dirname, 'public')));
@@ -718,7 +716,7 @@ async function startServer() {
         return next();
       }
       try {
-        const htmlPath = path.resolve(__dirname, 'app.html');
+        const htmlPath = path.resolve(__dirname, 'index.html');
         const template = await fsPromises.readFile(htmlPath, 'utf-8');
         const html = await vite.transformIndexHtml(req.originalUrl, template);
         return res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
@@ -727,7 +725,6 @@ async function startServer() {
       }
     };
 
-    // Intercept / BEFORE vite.middlewares so legacy index.html never hijacks the unified app
     app.get('/', serveUnifiedHtml);
     app.use(vite.middlewares);
     app.get('*', serveUnifiedHtml);
@@ -735,7 +732,7 @@ async function startServer() {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir, { index: false }));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'app.html'));
+      res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 

@@ -1,8 +1,12 @@
 import { Book } from '../types/dhushor';
 
-// Existing MAMAR BOI public Supabase read-only REST config (publishable client key from original index.html)
-const SUPABASE_URL = 'https://jfofcnevprdoehxqjjth.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_p648PWrE3ZIU1q4OrV2veg_wORfGrX-';
+// Existing MAMAR BOI public Supabase read-only REST config (publishable client key; override via VITE_SUPABASE_* env vars)
+const SUPABASE_URL =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||
+  'https://jfofcnevprdoehxqjjth.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY) ||
+  'sb_publishable_p648PWrE3ZIU1q4OrV2veg_wORfGrX-';
 const CACHE_KEY = 'mb_supabase_public_cache_v2';
 const CACHE_TTL_MS = 10 * 60 * 1000;
 

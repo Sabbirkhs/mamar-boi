@@ -4,8 +4,12 @@
  * No secrets or service-role keys are ever stored in client code.
  */
 
-export const SB_URL = 'https://jfofcnevprdoehxqjjth.supabase.co';
-export const SB_KEY = 'sb_publishable_p648PWrE3ZIU1q4OrV2veg_wORfGrX-';
+export const SB_URL =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||
+  'https://jfofcnevprdoehxqjjth.supabase.co';
+export const SB_KEY =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY) ||
+  'sb_publishable_p648PWrE3ZIU1q4OrV2veg_wORfGrX-';
 const SESSION_KEY = 'mb_sb_session_v1';
 
 export interface SupabaseUser {

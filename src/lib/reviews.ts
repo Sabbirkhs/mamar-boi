@@ -1,5 +1,6 @@
 import { Book } from '../types/dhushor';
 import { SupabaseTestimonial } from './supabase';
+import { MASSIVE_READER_REVIEWS } from './additionalReviews';
 
 export interface ReaderReviewItem {
   id: string;
@@ -13,6 +14,7 @@ export interface ReaderReviewItem {
 }
 
 export const CURATED_READER_REVIEWS: ReaderReviewItem[] = [
+  ...MASSIVE_READER_REVIEWS,
   {
     id: 'cur_rev_1',
     name: 'তানভীর আহমেদ',

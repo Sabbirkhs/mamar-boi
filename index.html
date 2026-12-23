@@ -3889,5 +3889,487 @@ installCardH=()=>'';
 setTimeout(pill,700);
 })();
 </script>
+<style id="mb-3d-upgrade-css">
+/* International 3D Enhancement Layer for MAMAR BOI Homepage (Additive & Non-Breaking) */
+.hero5, .banner{
+  transform-style:preserve-3d;
+  box-shadow:0 26px 60px -18px rgba(10,16,38,.35), 0 8px 20px -10px rgba(16,26,54,.2);
+}
+.bento .bb, .tile, .book, .card{
+  transition:transform .28s cubic-bezier(.22,1,.36,1), box-shadow .28s ease !important;
+  will-change:transform;
+}
+.bento .bb:hover, .tile:hover{
+  transform:translateY(-5px) scale(1.012);
+  box-shadow:0 20px 36px -14px rgba(16,26,54,.28);
+}
+.book:hover{
+  transform:translateY(-7px);
+  box-shadow:0 22px 40px -14px rgba(16,26,54,.28);
+}
+.book .cv, .featrow .book img{
+  box-shadow:8px 14px 24px -8px rgba(12,18,36,.42);
+}
+
+/* 3D Showcase Hub Section on Homepage */
+#mb-3d-hub{
+  max-width:1200px;
+  margin:22px auto 10px;
+  padding:0 16px;
+  perspective:1400px;
+}
+.mb3d-stage{
+  position:relative;
+  overflow:hidden;
+  border-radius:28px;
+  padding:28px 22px 26px;
+  background:radial-gradient(circle at 85% 12%, rgba(223,177,91,.18), transparent 48%),
+             linear-gradient(135deg, #0d152b 0%, #152244 55%, #1d1832 100%);
+  color:#fbf7ee;
+  border:1px solid rgba(223,177,91,.28);
+  box-shadow:0 30px 65px -20px rgba(9,14,30,.65), inset 0 1px 0 rgba(255,255,255,.12);
+}
+@media(min-width:640px){.mb3d-stage{padding:34px 32px 30px;}}
+.mb3d-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  margin-bottom:24px;
+}
+.mb3d-badge{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:5px 12px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  color:#dfb15b;
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(223,177,91,.35);
+}
+.mb3d-title{
+  margin:10px 0 4px;
+  font-size:clamp(1.35rem, 2.8vw, 2rem);
+  font-weight:800;
+  line-height:1.25;
+  color:#fff;
+}
+.mb3d-sub{
+  margin:0;
+  font-size:.88rem;
+  color:rgba(243,235,218,.82);
+  max-width:640px;
+}
+.mb3d-author-pill{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:10px 14px;
+  border-radius:18px;
+  background:rgba(255,255,255,.09);
+  border:1px solid rgba(255,255,255,.16);
+  backdrop-filter:blur(12px);
+  text-decoration:none;
+  color:#fff;
+  box-shadow:0 14px 28px rgba(0,0,0,.28);
+  transition:transform .25s ease;
+}
+.mb3d-author-pill:hover{transform:translateY(-3px);}
+.mb3d-author-pill img{
+  width:46px;
+  height:46px;
+  border-radius:13px;
+  object-fit:cover;
+  border:2px solid #dfb15b;
+  flex-shrink:0;
+}
+.mb3d-vtick{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:16px;
+  height:16px;
+  border-radius:999px;
+  background:#38bdf8;
+  color:#082f49;
+  font-size:10px;
+  font-weight:900;
+  margin-left:5px;
+}
+
+/* Open Clean 3D Wooden Bookshelf (NO glass door or mirror overlay) */
+.mb3d-shelf-wrap{
+  margin:20px 0 26px;
+  perspective:1200px;
+}
+.mb3d-books-row{
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(112px, 1fr));
+  gap:22px 18px;
+  align-items:end;
+  padding:12px 12px 2px;
+}
+.mb3d-book-link{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-decoration:none;
+  color:#fff;
+  perspective:1000px;
+  cursor:pointer;
+  background:none;
+  border:0;
+  padding:0;
+}
+.mb3d-book-3d{
+  position:relative;
+  width:108px;
+  height:158px;
+  border-radius:2px 9px 9px 2px;
+  transform-style:preserve-3d;
+  transform:rotateY(-18deg) rotateX(4deg);
+  transition:transform .38s cubic-bezier(.22,1,.36,1), box-shadow .38s ease;
+  box-shadow:12px 18px 26px -8px rgba(0,0,0,.62), 2px 3px 8px rgba(0,0,0,.3);
+  background:#1b294f;
+  overflow:visible;
+}
+.mb3d-book-3d::before{
+  content:"";
+  position:absolute;
+  top:2px;
+  bottom:2px;
+  left:-12px;
+  width:13px;
+  background:linear-gradient(90deg, #090e1d 0%, #233768 65%, #111b36 100%);
+  transform-origin:right center;
+  transform:rotateY(-86deg);
+  border-radius:3px 0 0 3px;
+}
+.mb3d-book-3d::after{
+  content:"";
+  position:absolute;
+  top:4px;
+  bottom:4px;
+  right:-10px;
+  width:10px;
+  background:repeating-linear-gradient(90deg, #f6efe0 0px, #e4d6bb 1.5px, #fbf7ee 3px);
+  transform-origin:left center;
+  transform:rotateY(86deg);
+  border-radius:0 2px 2px 0;
+}
+.mb3d-book-link:hover .mb3d-book-3d{
+  transform:rotateY(-4deg) rotateX(0deg) translateY(-10px) scale(1.05);
+  box-shadow:16px 26px 36px -10px rgba(0,0,0,.72), 0 0 22px rgba(223,177,91,.3);
+}
+.mb3d-book-3d img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  border-radius:2px 9px 9px 2px;
+  display:block;
+}
+.mb3d-book-fallback{
+  width:100%;
+  height:100%;
+  border-radius:2px 9px 9px 2px;
+  padding:10px;
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  font-size:11px;
+  font-weight:700;
+  color:#dfb15b;
+  background:linear-gradient(155deg, #162244, #0c1328);
+  border:1px solid rgba(223,177,91,.35);
+}
+.mb3d-plank{
+  position:relative;
+  height:18px;
+  border-radius:5px;
+  background:linear-gradient(180deg, #ab733e 0%, #835328 32%, #5e3818 80%, #3d230d 100%);
+  box-shadow:0 14px 24px -5px rgba(0,0,0,.62), inset 0 2px 1px rgba(255,228,185,.3), inset 0 -3px 6px rgba(0,0,0,.4);
+}
+.mb3d-book-cap{
+  margin-top:9px;
+  font-size:11.5px;
+  font-weight:700;
+  max-width:112px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  color:#f5ede0;
+}
+
+/* 3D International Feature Cards Grid */
+.mb3d-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(195px, 1fr));
+  gap:12px;
+  margin-top:20px;
+}
+.mb3d-card{
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  padding:14px 15px;
+  border-radius:18px;
+  background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.14);
+  color:#fbf7ee;
+  text-decoration:none;
+  transform-style:preserve-3d;
+  transition:transform .28s cubic-bezier(.22,1,.36,1), background .25s ease, border-color .25s ease, box-shadow .28s ease;
+  box-shadow:0 10px 24px -10px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.09);
+}
+.mb3d-card:hover{
+  transform:translateY(-5px) rotateX(2deg);
+  background:rgba(255,255,255,.13);
+  border-color:rgba(223,177,91,.55);
+  box-shadow:0 20px 36px -12px rgba(0,0,0,.58), 0 0 18px rgba(223,177,91,.18);
+}
+.mb3d-card-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:8px;
+}
+.mb3d-ico{
+  width:34px;
+  height:34px;
+  border-radius:10px;
+  background:rgba(223,177,91,.16);
+  border:1px solid rgba(223,177,91,.35);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:16px;
+}
+.mb3d-arrow{
+  font-size:13px;
+  color:#dfb15b;
+  font-weight:700;
+}
+.mb3d-ctitle{
+  font-size:13.5px;
+  font-weight:800;
+  margin:0 0 3px;
+  color:#fff;
+}
+.mb3d-cdesc{
+  font-size:11.5px;
+  margin:0;
+  color:rgba(236,227,209,.75);
+  line-height:1.45;
+}
+</style>
+<script id="mb-3d-upgrade-js">
+(()=>{
+  const FS_BASE = 'https://firestore.googleapis.com/v1/projects/tonal-cave-q3n78/databases/ai-studio-mamarboi-af432c4a-c474-4c02-a984-e271172c51ed/documents';
+  const CACHE_KEY = 'mb_home_3d_cache_v1';
+  const CACHE_TTL = 15 * 60 * 1000;
+
+  function escHtml(s){
+    return String(s||'').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+  function safeUrl(u){
+    const s = String(u||'').trim();
+    if(!s) return '';
+    if(s.startsWith('/') || s.startsWith('https://') || s.startsWith('http://')) return s;
+    return '';
+  }
+  function fsVal(f){
+    if(!f) return '';
+    if(typeof f.stringValue === 'string') return f.stringValue;
+    if(typeof f.integerValue !== 'undefined') return Number(f.integerValue);
+    if(typeof f.doubleValue !== 'undefined') return Number(f.doubleValue);
+    if(typeof f.booleanValue !== 'undefined') return Boolean(f.booleanValue);
+    return '';
+  }
+
+  let fsData = null;
+  async function loadFirestorePreview(){
+    try{
+      const raw = localStorage.getItem(CACHE_KEY);
+      if(raw){
+        const parsed = JSON.parse(raw);
+        if(Date.now() - parsed.ts < CACHE_TTL){
+          fsData = parsed.data;
+          return fsData;
+        }
+      }
+    }catch(e){}
+
+    try{
+      const [settingsRes, booksRes] = await Promise.all([
+        fetch(`${FS_BASE}/site_settings/main`).then(r=>r.ok?r.json():null).catch(()=>null),
+        fetch(`${FS_BASE}/books?pageSize=8`).then(r=>r.ok?r.json():null).catch(()=>null),
+      ]);
+      const fields = settingsRes && settingsRes.fields ? settingsRes.fields : {};
+      let authorName = fsVal(fields.authorName) || 'শাহ সাব্বির';
+      let authorAvatar = safeUrl(fsVal(fields.authorAvatarUrl)) || '/icon-192.png';
+      let authorTitle = fsVal(fields.authorTitle) || 'লেখক, গবেষক ও সম্পাদক — মামার বই';
+      if(String(authorTitle).includes('ধূসর পৃষ্ঠা')) authorTitle = 'লেখক, গবেষক ও সম্পাদক — মামার বই';
+
+      const fsBooks = (booksRes && Array.isArray(booksRes.documents) ? booksRes.documents : []).map(doc=>({
+        id: doc.name.split('/').pop(),
+        title: fsVal(doc.fields?.title) || 'বই',
+        author: fsVal(doc.fields?.author) || 'শাহ সাব্বির',
+        coverUrl: safeUrl(fsVal(doc.fields?.coverUrl)),
+        source: 'fs'
+      }));
+
+      fsData = { authorName, authorAvatar, authorTitle, fsBooks };
+      try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ts:Date.now(), data:fsData})); }catch(e){}
+    }catch(e){
+      fsData = { authorName:'শাহ সাব্বির', authorAvatar:'/icon-192.png', authorTitle:'লেখক, গবেষক ও সম্পাদক — মামার বই', fsBooks:[] };
+    }
+    return fsData;
+  }
+
+  function injectTopBarButton(){
+    const bar = document.querySelector('.top .bar');
+    if(!bar || document.getElementById('mb-library-link')) return;
+    const a = document.createElement('a');
+    a.id = 'mb-library-link';
+    a.href = '/library/';
+    a.textContent = '📚 পাঠাগার ও মিডিয়া';
+    a.style.cssText = 'margin-left:8px;padding:6px 12px;border-radius:10px;background:linear-gradient(135deg,#101a36,#1b2c58);color:#dfb15b;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;border:1px solid rgba(223,177,91,.45);box-shadow:0 6px 14px rgba(16,26,54,.25);flex-shrink:0';
+    const sp = bar.querySelector('.sp');
+    if(sp && sp.parentNode === bar){ bar.insertBefore(a, sp); }
+    else { bar.appendChild(a); }
+  }
+
+  async function injectHome3DHub(){
+    injectTopBarButton();
+    if(typeof S === 'undefined' || S.view !== 'home') return;
+    const main = document.getElementById('main');
+    if(!main) return;
+    if(document.getElementById('mb-3d-hub')) return;
+
+    const info = fsData || await loadFirestorePreview();
+    if(typeof S === 'undefined' || S.view !== 'home') return;
+    if(document.getElementById('mb-3d-hub')) return;
+
+    // Combine Firestore books + top existing MAMAR BOI books so the 3D shelf is always rich
+    const mbBooks = (Array.isArray(S.books) ? S.books : []).slice(0, 6).map(b=>({
+      id: b.id,
+      title: b.title || 'বই',
+      author: b.author || 'মামার বই',
+      coverUrl: safeUrl(b.cover_thumb || b.cover_url),
+      source: 'mb'
+    }));
+    const shelfBooks = [...(info.fsBooks || []), ...mbBooks].slice(0, 6);
+
+    const cards = [
+      { ico:'📚', title:'উন্মুক্ত ৩ডি বইঘর', desc:'কাচের আবরণ ছাড়া ৩ডি কাঠের তাকে ই-বুক ও সংকলন', href:'/library/?tab=bookshelf' },
+      { ico:'✍️', title:'সাহিত্য পাঠাগার', desc:'গল্প, অণুগল্প, কবিতা, উপন্যাস, নাটক ও চিঠি (১১ বিভাগ)', href:'/library/?tab=library' },
+      { ico:'🕌', title:'বিশ্বধর্ম কর্নার', desc:'প্রধান ধর্মগুলোর যাচাইকৃত ধর্মগ্রন্থ ও গবেষণামূলক নোট', href:'/library/?tab=religions' },
+      { ico:'📄', title:'পিডিএফ রিডার ও কোড', desc:'ডাউনলোড ছাড়াই ইন-অ্যাপ রিডার ও প্রিমিয়াম কোড আনলক', href:'/library/?tab=pdf' },
+      { ico:'🛍️', title:'হার্ডকপি শপ ও কার্ট', desc:'ঢাকা ও ঢাকার বাইরে ডেলিভারি ও WhatsApp অর্ডার', href:'/library/?tab=shop' },
+      { ico:'🎬', title:'ডকুমেন্টারি ও ভিডিও', desc:'ইউটিউব প্লেলিস্ট ও নেটফ্লিক্স-স্টাইল থিয়েটার গ্যালারি', href:'/library/?tab=reality' },
+      { ico:'🌐', title:'এক্সটারনাল ব্লগ রিডার', desc:'লিংক থেকে অটো-লোড করে পপ-আপ রিডারে পড়ুন', href:'/library/?tab=blogs' },
+      { ico:'🖼️', title:'উক্তি ও PNG কার্ড এক্সপোর্ট', desc:'পোস্টার ক্যারোসেল ও লেখা/উক্তির ইমেজ কার্ড ডাউনলোড', href:'/library/?tab=quotes' },
+      { ico:'✨', title:'অ্যাডমিন ও AI কভার স্টুডিও', desc:'লাইভ কভার/ছবি আপডেট, .docx ইমপোর্ট ও AI কভার', href:'/library/?tab=admin' }
+    ];
+
+    const hub = document.createElement('section');
+    hub.id = 'mb-3d-hub';
+    hub.innerHTML = `
+      <div class="mb3d-stage">
+        <div class="mb3d-head">
+          <div>
+            <span class="mb3d-badge">✨ MAMAR BOI • আন্তর্জাতিক ৩ডি সংস্করণ</span>
+            <h2 class="mb3d-title">মামার বই — ৩ডি পাঠাগার, সাহিত্য ও মিডিয়া স্টুডিও</h2>
+            <p class="mb3d-sub">৩ডি কাঠের বইঘর, ১১টি সাহিত্য বিভাগ, বিশ্বধর্ম কর্নার, ইন-অ্যাপ পিডিএফ রিডার, ডকুমেন্টারি ও কার্ড এক্সপোর্ট — সবকিছু এখন মামার বইয়ের ভেতরেই।</p>
+          </div>
+          <a class="mb3d-author-pill" href="/library/?tab=home">
+            <img src="${escHtml(info.authorAvatar || '/icon-192.png')}" alt="${escHtml(info.authorName)}">
+            <div>
+              <div style="font-size:13.5px;font-weight:800;display:flex;align-items:center">${escHtml(info.authorName)}<span class="mb3d-vtick" title="ভেরিফাইড">✓</span></div>
+              <div style="font-size:11px;color:rgba(243,235,218,.78)">${escHtml(info.authorTitle)}</div>
+            </div>
+          </a>
+        </div>
+
+        ${shelfBooks.length ? `
+        <div class="mb3d-shelf-wrap">
+          <div class="mb3d-books-row">
+            ${shelfBooks.map(bk => bk.source === 'mb'
+              ? `<button type="button" class="mb3d-book-link" data-mb-book="${escHtml(bk.id)}">
+                  <div class="mb3d-book-3d">${bk.coverUrl ? `<img src="${escHtml(bk.coverUrl)}" alt="${escHtml(bk.title)}" loading="lazy">` : `<div class="mb3d-book-fallback">${escHtml(bk.title)}</div>`}</div>
+                  <span class="mb3d-book-cap">${escHtml(bk.title)}</span>
+                </button>`
+              : `<a class="mb3d-book-link" href="/library/?tab=bookshelf">
+                  <div class="mb3d-book-3d">${bk.coverUrl ? `<img src="${escHtml(bk.coverUrl)}" alt="${escHtml(bk.title)}" loading="lazy">` : `<div class="mb3d-book-fallback">${escHtml(bk.title)}</div>`}</div>
+                  <span class="mb3d-book-cap">${escHtml(bk.title)}</span>
+                </a>`
+            ).join('')}
+          </div>
+          <div class="mb3d-plank"></div>
+        </div>` : ''}
+
+        <div class="mb3d-grid">
+          ${cards.map(c => `
+            <a class="mb3d-card" href="${c.href}">
+              <div class="mb3d-card-top">
+                <span class="mb3d-ico">${c.ico}</span>
+                <span class="mb3d-arrow">→</span>
+              </div>
+              <div>
+                <h3 class="mb3d-ctitle">${c.title}</h3>
+                <p class="mb3d-cdesc">${c.desc}</p>
+              </div>
+            </a>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    hub.addEventListener('click', (ev)=>{
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-mb-book]') : null;
+      if(btn && typeof bookModal === 'function'){
+        bookModal(btn.getAttribute('data-mb-book'));
+      }
+    });
+
+    const wrap = main.querySelector('.wrap');
+    if(wrap && wrap.parentNode === main){
+      main.insertBefore(hub, wrap);
+    } else {
+      main.appendChild(hub);
+    }
+  }
+
+  let rafPending = false;
+  function scheduleInject(){
+    if(rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(()=>{
+      rafPending = false;
+      injectTopBarButton();
+      injectHome3DHub();
+    });
+  }
+
+  if(typeof render === 'function'){
+    const origRender = render;
+    render = async function(){
+      const res = await origRender.apply(this, arguments);
+      scheduleInject();
+      return res;
+    };
+  }
+  loadFirestorePreview().then(()=>scheduleInject());
+  setTimeout(scheduleInject, 500);
+  setTimeout(scheduleInject, 1500);
+  const obs = new MutationObserver(()=>scheduleInject());
+  obs.observe(document.body, {childList:true, subtree:true});
+})();
+</script>
 </body>
 </html>

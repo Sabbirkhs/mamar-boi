@@ -1,0 +1,506 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* =========================================================
+   MAMAR BOI Original Warm Editorial Palette (12 Themes)
+   Default preserves exact original #fbf7ee / #101a36 / #b8893a
+   ========================================================= */
+:root,
+[data-theme="default"] {
+  --dp-bg: #fbf7ee;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #efe6d4;
+  --dp-ink: #1b2238;
+  --dp-heading: #101a36;
+  --dp-muted: #6b6f7e;
+  --dp-border: #e9e1d0;
+  --dp-accent: #b8893a;
+  --dp-accent-dark: #8f6a22;
+  --dp-olive: #59673f;
+  --dp-tan: #c9b08f;
+  --dp-navy: #101a36;
+  --dp-wood: #7a512e;
+  --dp-wood-dark: #4f3117;
+  --dp-teal: #0f6d6a;
+}
+
+[data-theme="premium"] {
+  --dp-bg: #FAF7F3;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #F1E8DE;
+  --dp-ink: #14232A;
+  --dp-heading: #0F2A33;
+  --dp-muted: #5E6B70;
+  --dp-border: #E9DFD4;
+  --dp-accent: #B4744A;
+  --dp-accent-dark: #8A4F2C;
+  --dp-olive: #1B6B73;
+  --dp-tan: #D9B99B;
+  --dp-navy: #0F2A33;
+  --dp-teal: #1B6B73;
+}
+
+[data-theme="islamic"] {
+  --dp-bg: #FBF8EE;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #F2EAD3;
+  --dp-ink: #102A21;
+  --dp-heading: #0B3B2E;
+  --dp-muted: #5B7065;
+  --dp-border: #E8DFC5;
+  --dp-accent: #B8893A;
+  --dp-accent-dark: #8A6D1B;
+  --dp-olive: #0B5D44;
+  --dp-navy: #0B3B2E;
+}
+
+[data-theme="rose"] {
+  --dp-bg: #FFF1F5;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #FFE4EE;
+  --dp-ink: #3B0718;
+  --dp-heading: #5E1128;
+  --dp-muted: #83485E;
+  --dp-border: #FBCFE8;
+  --dp-accent: #E11D74;
+  --dp-accent-dark: #9D174D;
+  --dp-olive: #9D174D;
+  --dp-navy: #5E1128;
+}
+
+[data-theme="woodrose"] {
+  --dp-bg: #FDF6F0;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #F8E6DC;
+  --dp-ink: #351620;
+  --dp-heading: #4A202D;
+  --dp-muted: #7D5A5A;
+  --dp-border: #F2D8C9;
+  --dp-accent: #D97757;
+  --dp-accent-dark: #9A3412;
+  --dp-olive: #7C4D3A;
+  --dp-navy: #4A202D;
+}
+
+[data-theme="mountain"] {
+  --dp-bg: #EFF6F9;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #DCEEF6;
+  --dp-ink: #0F2532;
+  --dp-heading: #142F3D;
+  --dp-muted: #516F80;
+  --dp-border: #CFE4EE;
+  --dp-accent: #0284C7;
+  --dp-accent-dark: #0369A1;
+  --dp-olive: #1E5F74;
+  --dp-navy: #142F3D;
+}
+
+[data-theme="love"] {
+  --dp-bg: #FFF0F5;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #FFE0EA;
+  --dp-ink: #4A0D27;
+  --dp-heading: #70123D;
+  --dp-muted: #884862;
+  --dp-border: #FECDD3;
+  --dp-accent: #E11D48;
+  --dp-accent-dark: #9F1239;
+  --dp-olive: #BE185D;
+  --dp-navy: #70123D;
+}
+
+[data-theme="sad"] {
+  --dp-bg: #EAEFF5;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #DDE5EE;
+  --dp-ink: #1E293B;
+  --dp-heading: #1E2436;
+  --dp-muted: #64748B;
+  --dp-border: #CBD5E1;
+  --dp-accent: #475569;
+  --dp-accent-dark: #334155;
+  --dp-olive: #475569;
+  --dp-navy: #1E2436;
+}
+
+[data-theme="smart"] {
+  --dp-bg: #F1F5F9;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #E2E8F0;
+  --dp-ink: #0F172A;
+  --dp-heading: #0F172A;
+  --dp-muted: #475569;
+  --dp-border: #CBD5E1;
+  --dp-accent: #0284C7;
+  --dp-accent-dark: #0369A1;
+  --dp-olive: #0369A1;
+  --dp-navy: #0F172A;
+}
+
+[data-theme="green"] {
+  --dp-bg: #F0FDF6;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #DCFCE7;
+  --dp-ink: #0B2E20;
+  --dp-heading: #0F3D2B;
+  --dp-muted: #4A7463;
+  --dp-border: #BBF7D0;
+  --dp-accent: #059669;
+  --dp-accent-dark: #047857;
+  --dp-olive: #047857;
+  --dp-navy: #0F3D2B;
+}
+
+[data-theme="thriller"] {
+  --dp-bg: #F4F1F6;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #EAE3F0;
+  --dp-ink: #18121E;
+  --dp-heading: #18121E;
+  --dp-muted: #63586E;
+  --dp-border: #DDD6E3;
+  --dp-accent: #DC2626;
+  --dp-accent-dark: #991B1B;
+  --dp-olive: #7F1D1D;
+  --dp-navy: #18121E;
+}
+
+[data-theme="romantic"] {
+  --dp-bg: #FAF5FF;
+  --dp-surface: #ffffff;
+  --dp-surface-alt: #F3E8FF;
+  --dp-ink: #2E1047;
+  --dp-heading: #3D1C59;
+  --dp-muted: #73568F;
+  --dp-border: #E9D5FF;
+  --dp-accent: #DB2777;
+  --dp-accent-dark: #9D174D;
+  --dp-olive: #9333EA;
+  --dp-navy: #3D1C59;
+}
+
+/* Optional manual dark mode toggle */
+.dark {
+  --dp-bg: #121726;
+  --dp-surface: #182034;
+  --dp-surface-alt: #212b45;
+  --dp-ink: #f1ece1;
+  --dp-heading: #fbf7ee;
+  --dp-muted: #a6afc2;
+  --dp-border: #2a3654;
+  --dp-accent: #d8ac55;
+  --dp-accent-dark: #b8893a;
+  --dp-navy: #0e1526;
+  --dp-wood: #684222;
+  --dp-wood-dark: #3f2612;
+}
+
+html,
+body {
+  background-color: var(--dp-bg);
+  color: var(--dp-ink);
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+.font-serif-bn {
+  font-family: 'Noto Serif Bengali', 'Noto Sans Bengali', Georgia, serif;
+}
+
+.font-sans-bn {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle warm paper editorial texture on the light canvas */
+.paper-grain {
+  background-image:
+    radial-gradient(ellipse 90% 55% at 50% -10%, color-mix(in srgb, var(--dp-accent) 9%, transparent) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 45% at 90% 25%, color-mix(in srgb, var(--dp-olive) 6%, transparent) 0%, transparent 60%);
+}
+
+/* =========================================================
+   International 3D Tactile Book & Open Wooden Bookshelf System
+   (Warm studio lighting, real spine + cream paper block,
+    NO glass doors, NO mirror overlays, zero neon glow)
+   ========================================================= */
+.perspective-stage {
+  perspective: 1450px;
+}
+
+.book-3d-wrap {
+  perspective: 1150px;
+}
+
+.book-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateY(-15deg) rotateX(2.5deg);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease;
+  box-shadow:
+    12px 18px 28px -10px rgba(16, 26, 54, 0.32),
+    2px 6px 12px rgba(16, 26, 54, 0.14);
+}
+
+.book-3d::before {
+  /* 3D Left Cloth Spine */
+  content: "";
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: -13px;
+  width: 14px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--dp-navy) 95%, #000) 0%,
+    color-mix(in srgb, var(--dp-navy) 78%, #fff) 58%,
+    var(--dp-navy) 100%
+  );
+  transform-origin: right center;
+  transform: rotateY(-88deg);
+  border-radius: 3px 0 0 3px;
+  box-shadow: inset -1.5px 0 3px rgba(255, 255, 255, 0.22);
+}
+
+.book-3d::after {
+  /* 3D Cream Paper Pages Block */
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  right: -11px;
+  width: 12px;
+  background: repeating-linear-gradient(
+    90deg,
+    #f9f4e8 0px,
+    #e6dbc4 1.5px,
+    #fcf8ef 3px
+  );
+  transform-origin: left center;
+  transform: rotateY(86deg);
+  border-radius: 0 2px 2px 0;
+  box-shadow: inset 2px 0 4px rgba(16, 26, 54, 0.16);
+}
+
+.book-3d-wrap:hover .book-3d {
+  transform: rotateY(-3deg) rotateX(0deg) translateY(-10px) scale(1.035);
+  box-shadow:
+    16px 26px 38px -12px rgba(16, 26, 54, 0.4),
+    0 6px 16px -4px color-mix(in srgb, var(--dp-accent) 26%, transparent);
+}
+
+/* Open Clean 3D Wooden Bookshelf Plank (NO glass door or mirror overlay) */
+.wooden-shelf-plank {
+  position: relative;
+  height: 20px;
+  border-radius: 4px;
+  background: linear-gradient(
+    180deg,
+    #b68049 0%,
+    #936031 32%,
+    #6d431e 76%,
+    #4c2d12 100%
+  );
+  box-shadow:
+    0 14px 24px -6px rgba(42, 24, 8, 0.36),
+    0 4px 8px rgba(42, 24, 8, 0.18),
+    inset 0 2px 1px rgba(255, 232, 196, 0.36),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.28);
+}
+
+.wooden-shelf-plank::after {
+  content: "";
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  bottom: -10px;
+  height: 10px;
+  background: radial-gradient(ellipse at center, rgba(42, 24, 8, 0.28) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+/* International 3D Warm Paper Card Elevation */
+.card-3d-elevate {
+  transform-style: preserve-3d;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease, border-color 280ms ease;
+  box-shadow:
+    0 8px 22px -12px rgba(16, 26, 54, 0.14),
+    0 2px 6px -2px rgba(16, 26, 54, 0.06);
+}
+
+.card-3d-elevate:hover {
+  transform: translateY(-5px) rotateX(1.2deg);
+  box-shadow:
+    0 20px 36px -14px rgba(16, 26, 54, 0.22),
+    0 6px 14px -6px color-mix(in srgb, var(--dp-accent) 22%, transparent);
+}
+
+.dark .card-3d-elevate {
+  box-shadow:
+    0 10px 26px -10px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Grounded studio shadow under hero 3D books */
+.studio-pedestal {
+  background: radial-gradient(ellipse at center, rgba(16, 26, 54, 0.22) 0%, rgba(16, 26, 54, 0.06) 45%, transparent 74%);
+}
+
+/* Smooth hide scrollbars for horizontal carousels */
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--dp-accent) 38%, transparent);
+  border-radius: 999px;
+}
+
+/* Professional 3D Beveled Button & Surface Depth */
+.btn-3d {
+  position: relative;
+  transform: translateY(0);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+  box-shadow:
+    0 4px 0 color-mix(in srgb, var(--dp-navy) 68%, #000),
+    0 12px 22px -10px rgba(16, 26, 54, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.btn-3d:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 6px 0 color-mix(in srgb, var(--dp-navy) 68%, #000),
+    0 18px 28px -10px rgba(16, 26, 54, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.btn-3d:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 color-mix(in srgb, var(--dp-navy) 68%, #000),
+    0 6px 12px -6px rgba(16, 26, 54, 0.32);
+}
+
+.btn-3d-gold {
+  position: relative;
+  transform: translateY(0);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+  background: linear-gradient(145deg, #d7a84f 0%, #b8893a 58%, #8f6a22 100%);
+  box-shadow:
+    0 4px 0 #684912,
+    0 10px 20px -8px rgba(143, 106, 34, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.btn-3d-gold:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 6px 0 #684912,
+    0 16px 26px -8px rgba(143, 106, 34, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.btn-3d-gold:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #684912, 0 6px 12px -6px rgba(143, 106, 34, 0.34);
+}
+
+.surface-3d {
+  box-shadow:
+    0 16px 38px -20px rgba(16, 26, 54, 0.2),
+    0 4px 10px -4px rgba(16, 26, 54, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.dark .surface-3d {
+  box-shadow:
+    0 18px 40px -18px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.tile-3d {
+  transform-style: preserve-3d;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease;
+  box-shadow:
+    0 6px 0 color-mix(in srgb, var(--dp-border) 85%, #8f7b5b),
+    0 14px 24px -12px rgba(16, 26, 54, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.8);
+}
+
+.tile-3d:hover {
+  transform: translateY(-4px) rotateX(2deg);
+  box-shadow:
+    0 9px 0 color-mix(in srgb, var(--dp-accent) 45%, var(--dp-border)),
+    0 22px 32px -14px rgba(16, 26, 54, 0.24),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.9);
+}
+
+.tile-3d:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 color-mix(in srgb, var(--dp-border) 85%, #8f7b5b),
+    0 6px 14px -8px rgba(16, 26, 54, 0.16);
+}
+
+.dark .tile-3d {
+  box-shadow:
+    0 5px 0 #0c1220,
+    0 14px 24px -12px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.icon-3d {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .icon-3d,
+.tile-3d:hover .icon-3d,
+.card-3d-elevate:hover .icon-3d {
+  transform: translateY(-2px) scale(1.06) rotateZ(-2deg);
+}
+
+/* Smooth 3D Hero Story Carousel Transition */
+@keyframes heroSlideIn3D {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, -24px) rotateY(-4deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateY(0deg);
+  }
+}
+
+.hero-slide-3d {
+  animation: heroSlideIn3D 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-3d,
+  .card-3d-elevate,
+  .tile-3d,
+  .btn-3d,
+  .btn-3d-gold,
+  .icon-3d,
+  .hero-slide-3d {
+    transition: none !important;
+    transform: none !important;
+    animation: none !important;
+  }
+}
+

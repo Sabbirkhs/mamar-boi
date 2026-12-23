@@ -1,0 +1,610 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]+$');
+    }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'sabibirahmed9@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isOptNum(data, key) {
+      return !(key in data) || data[key] is number;
+    }
+
+    // Connection health check
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admins collection (never client-writable)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Site settings
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['authorName', 'assetVersion', 'updatedAt'])
+        && data.keys().hasOnly([
+          'authorName', 'authorTitle', 'authorBio', 'authorVerified', 'verifiedAuthor',
+          'authorPhotoUrl', 'authorAvatarUrl', 'heroBannerUrl', 'heroTitle', 'heroSubtitle',
+          'socialLinks', 'facebookUrl', 'youtubeUrl', 'email',
+          'dhakaDeliveryCharge', 'outsideDeliveryCharge', 'dhakaDeliveryFee', 'outsideDhakaDeliveryFee',
+          'whatsappNumber', 'assetVersion', 'popularBookIds', 'heroStoryIds', 'updatedAt'
+        ])
+        && isStr(data.authorName, 1, 120)
+        && isOptStr(data, 'authorTitle', 200)
+        && isOptStr(data, 'authorBio', 3000)
+        && (!('authorVerified' in data) || data.authorVerified is bool)
+        && (!('verifiedAuthor' in data) || data.verifiedAuthor is bool)
+        && isOptStr(data, 'authorPhotoUrl', 500000)
+        && isOptStr(data, 'authorAvatarUrl', 500000)
+        && isOptStr(data, 'heroBannerUrl', 500000)
+        && isOptStr(data, 'heroTitle', 200)
+        && isOptStr(data, 'heroSubtitle', 600)
+        && isOptStr(data, 'facebookUrl', 512)
+        && isOptStr(data, 'youtubeUrl', 512)
+        && isOptStr(data, 'email', 160)
+        && (!('socialLinks' in data) || (data.socialLinks is list && data.socialLinks.size() <= 10))
+        && isOptNum(data, 'dhakaDeliveryCharge')
+        && isOptNum(data, 'outsideDeliveryCharge')
+        && isOptNum(data, 'dhakaDeliveryFee')
+        && isOptNum(data, 'outsideDhakaDeliveryFee')
+        && isOptStr(data, 'whatsappNumber', 32)
+        && data.assetVersion is number
+        && (!('popularBookIds' in data) || (
+          data.popularBookIds is list
+          && data.popularBookIds.size() <= 100
+          && (data.popularBookIds.size() == 0 || data.popularBookIds[0] is string)
+        ))
+        && (!('heroStoryIds' in data) || (
+          data.heroStoryIds is list
+          && data.heroStoryIds.size() <= 20
+          && (data.heroStoryIds.size() == 0 || data.heroStoryIds[0] is string)
+        ))
+        && (data.updatedAt is number || data.updatedAt == request.time);
+    }
+
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSiteSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Stories & World Religions
+    function isValidStory(data) {
+      return data.keys().hasAll(['title', 'author', 'category', 'content', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'author', 'category', 'religion', 'isVerifiedNote', 'content', 'summary', 'coverUrl', 'googleDocUrl', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+        && isStr(data.title, 1, 240)
+        && isStr(data.author, 1, 120)
+        && isStr(data.category, 1, 64)
+        && isOptStr(data, 'religion', 64)
+        && (!('isVerifiedNote' in data) || data.isVerifiedNote is bool)
+        && isStr(data.content, 1, 150000)
+        && isOptStr(data, 'summary', 1000)
+        && isOptStr(data, 'coverUrl', 500000)
+        && isOptStr(data, 'googleDocUrl', 2048)
+        && data.featured is bool
+        && data.likesCount is number && data.likesCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /stories/{storyId} {
+      allow get: if isValidId(storyId);
+      allow list: if true;
+      allow create: if isValidId(storyId) && isAdmin() && isValidStory(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(storyId) && isValidStory(incoming()) && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+      );
+      allow delete: if isValidId(storyId) && isAdmin();
+    }
+
+    // Books
+    function isValidBook(data) {
+      return data.keys().hasAll(['title', 'author', 'category', 'price', 'featured', 'createdAt'])
+        && data.keys().hasOnly([
+          'title', 'author', 'category', 'description', 'coverUrl', 'price', 'originalPrice',
+          'isForSale', 'inStock', 'stock', 'pages', 'featured', 'content', 'pdfId', 'googleDocUrl',
+          'likesCount', 'createdAt', 'updatedAt'
+        ])
+        && isStr(data.title, 1, 240)
+        && isStr(data.author, 1, 120)
+        && isStr(data.category, 1, 64)
+        && isOptStr(data, 'description', 5000)
+        && isOptStr(data, 'coverUrl', 500000)
+        && data.price is number && data.price >= 0
+        && isOptNum(data, 'originalPrice')
+        && (!('isForSale' in data) || data.isForSale is bool)
+        && (!('inStock' in data) || data.inStock is bool)
+        && (!('stock' in data) || data.stock is bool)
+        && isOptNum(data, 'pages')
+        && data.featured is bool
+        && isOptStr(data, 'content', 150000)
+        && isOptStr(data, 'pdfId', 128)
+        && isOptStr(data, 'googleDocUrl', 2048)
+        && isOptNum(data, 'likesCount')
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
+    }
+
+    match /books/{bookId} {
+      allow get: if isValidId(bookId);
+      allow list: if true;
+      allow create: if isValidId(bookId) && isAdmin() && isValidBook(incoming());
+      allow update: if isValidId(bookId) && isValidBook(incoming()) && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+      );
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    // PDFs catalog
+    function isValidPdfItem(data) {
+      return data.keys().hasAll(['title', 'author', 'category', 'isPremium', 'price', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'author', 'category', 'description', 'coverUrl', 'isPremium', 'price', 'publicUrl', 'previewUrl', 'fileSizeMb', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+        && isStr(data.title, 1, 240)
+        && isStr(data.author, 1, 120)
+        && isStr(data.category, 1, 64)
+        && isOptStr(data, 'description', 4000)
+        && isOptStr(data, 'coverUrl', 500000)
+        && data.isPremium is bool
+        && data.price is number && data.price >= 0
+        && isOptStr(data, 'publicUrl', 2048)
+        && isOptStr(data, 'previewUrl', 2048)
+        && isOptStr(data, 'fileSizeMb', 32)
+        && data.featured is bool
+        && data.likesCount is number && data.likesCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /pdfs/{pdfId} {
+      allow get: if isValidId(pdfId);
+      allow list: if true;
+      allow create: if isValidId(pdfId) && isAdmin() && isValidPdfItem(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(pdfId) && isValidPdfItem(incoming()) && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+      );
+      allow delete: if isValidId(pdfId) && isAdmin();
+    }
+
+    // Premium PDF Secrets (Admin-Only)
+    function isValidPdfSecret(data) {
+      return data.keys().hasAll(['pdfId', 'realUrl', 'updatedAt'])
+        && data.keys().hasOnly(['pdfId', 'realUrl', 'updatedAt'])
+        && isValidId(data.pdfId)
+        && isStr(data.realUrl, 1, 2048)
+        && data.updatedAt == request.time;
+    }
+
+    match /pdf_secrets/{pdfId} {
+      allow get: if isValidId(pdfId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(pdfId) && isAdmin() && isValidPdfSecret(incoming()) && incoming().pdfId == pdfId;
+      allow delete: if isValidId(pdfId) && isAdmin();
+    }
+
+    // Premium PDF Purchase Codes (SHA-256 keyed, AES-GCM encrypted)
+    function isValidPdfCode(data) {
+      return data.keys().hasAll(['pdfId', 'codeHash', 'encryptedUrl', 'iv', 'active', 'maxUses', 'usedCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['pdfId', 'codeHash', 'encryptedUrl', 'iv', 'active', 'maxUses', 'usedCount', 'note', 'createdAt', 'updatedAt'])
+        && isValidId(data.pdfId)
+        && isValidHashId(data.codeHash)
+        && isStr(data.encryptedUrl, 1, 8192)
+        && isStr(data.iv, 1, 128)
+        && data.active is bool
+        && data.maxUses is number && data.maxUses >= 1 && data.maxUses <= 10000
+        && data.usedCount is number && data.usedCount >= 0
+        && isOptStr(data, 'note', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /pdf_codes/{codeHash} {
+      allow get: if isValidHashId(codeHash);
+      allow list: if isAdmin();
+      allow create: if isValidHashId(codeHash) && isAdmin() && isValidPdfCode(incoming()) && incoming().codeHash == codeHash && incoming().createdAt == request.time;
+      allow update: if isValidHashId(codeHash) && isValidPdfCode(incoming()) && incoming().codeHash == existing().codeHash && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (isVerified()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+          && existing().active == true
+          && existing().usedCount < existing().maxUses
+          && incoming().usedCount == existing().usedCount + 1)
+      );
+      allow delete: if isValidHashId(codeHash) && isAdmin();
+    }
+
+    // PDF Code Redemption Logs
+    function isValidPdfCodeLog(data) {
+      return data.keys().hasAll(['pdfId', 'codeHash', 'userUid', 'status', 'createdAt'])
+        && data.keys().hasOnly(['pdfId', 'codeHash', 'userUid', 'status', 'createdAt'])
+        && isValidId(data.pdfId)
+        && isValidHashId(data.codeHash)
+        && isStr(data.userUid, 1, 128)
+        && data.status in ['unlocked', 'failed']
+        && data.createdAt == request.time;
+    }
+
+    match /pdf_code_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isVerified() && isValidPdfCodeLog(incoming()) && incoming().userUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // External Blogs
+    function isValidBlog(data) {
+      return data.keys().hasAll(['title', 'sourceUrl', 'featured', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'sourceUrl', 'siteName', 'author', 'excerpt', 'content', 'coverUrl', 'category', 'featured', 'createdAt', 'updatedAt'])
+        && isStr(data.title, 1, 240)
+        && isStr(data.sourceUrl, 1, 2048)
+        && isOptStr(data, 'siteName', 120)
+        && isOptStr(data, 'author', 120)
+        && isOptStr(data, 'excerpt', 1500)
+        && isOptStr(data, 'content', 150000)
+        && isOptStr(data, 'coverUrl', 500000)
+        && isOptStr(data, 'category', 64)
+        && data.featured is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /blogs/{blogId} {
+      allow get: if isValidId(blogId);
+      allow list: if true;
+      allow create: if isValidId(blogId) && isAdmin() && isValidBlog(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(blogId) && isAdmin() && isValidBlog(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(blogId) && isAdmin();
+    }
+
+    // Quotes
+    function isValidQuote(data) {
+      return data.keys().hasAll(['text', 'author', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['text', 'author', 'source', 'themeColor', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+        && isStr(data.text, 1, 2000)
+        && isStr(data.author, 1, 120)
+        && isOptStr(data, 'source', 200)
+        && isOptStr(data, 'themeColor', 32)
+        && data.featured is bool
+        && data.likesCount is number && data.likesCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /quotes/{quoteId} {
+      allow get: if isValidId(quoteId);
+      allow list: if true;
+      allow create: if isValidId(quoteId) && isAdmin() && isValidQuote(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(quoteId) && isValidQuote(incoming()) && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+      );
+      allow delete: if isValidId(quoteId) && isAdmin();
+    }
+
+    // Posters
+    function isValidPoster(data) {
+      return data.keys().hasAll(['title', 'imageUrl', 'featured', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'imageUrl', 'linkUrl', 'featured', 'sortOrder', 'createdAt', 'updatedAt'])
+        && isStr(data.title, 1, 200)
+        && isOptStr(data, 'subtitle', 400)
+        && isStr(data.imageUrl, 1, 500000)
+        && isOptStr(data, 'linkUrl', 2048)
+        && data.featured is bool
+        && data.sortOrder is number
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /posters/{posterId} {
+      allow get: if isValidId(posterId);
+      allow list: if true;
+      allow create: if isValidId(posterId) && isAdmin() && isValidPoster(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(posterId) && isAdmin() && isValidPoster(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(posterId) && isAdmin();
+    }
+
+    // YouTube Videos & Playlists
+    function isValidVideo(data) {
+      return data.keys().hasAll(['title', 'youtubeUrl', 'isPlaylist', 'featured', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'youtubeUrl', 'youtubeId', 'playlistId', 'channelName', 'thumbnailUrl', 'category', 'isPlaylist', 'playlistItems', 'featured', 'createdAt', 'updatedAt'])
+        && isStr(data.title, 1, 240)
+        && isStr(data.youtubeUrl, 1, 2048)
+        && isOptStr(data, 'youtubeId', 64)
+        && isOptStr(data, 'playlistId', 128)
+        && isOptStr(data, 'channelName', 120)
+        && isOptStr(data, 'thumbnailUrl', 2048)
+        && isOptStr(data, 'category', 64)
+        && data.isPlaylist is bool
+        && (!('playlistItems' in data) || (data.playlistItems is list && data.playlistItems.size() <= 50))
+        && data.featured is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isValidId(videoId) && isAdmin() && isValidVideo(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(videoId) && isAdmin() && isValidVideo(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    // Reality & Documentary Videos
+    function isValidRealityVideo(data) {
+      return data.keys().hasAll(['title', 'youtubeUrl', 'category', 'featured', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'youtubeUrl', 'youtubeId', 'channelName', 'thumbnailUrl', 'category', 'description', 'featured', 'createdAt', 'updatedAt'])
+        && isStr(data.title, 1, 240)
+        && isStr(data.youtubeUrl, 1, 2048)
+        && isOptStr(data, 'youtubeId', 64)
+        && isOptStr(data, 'channelName', 120)
+        && isOptStr(data, 'thumbnailUrl', 2048)
+        && isStr(data.category, 1, 64)
+        && isOptStr(data, 'description', 3000)
+        && data.featured is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /reality_videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isValidId(videoId) && isAdmin() && isValidRealityVideo(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(videoId) && isAdmin() && isValidRealityVideo(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    // Comments
+    function isValidComment(data) {
+      return data.keys().hasAll(['targetType', 'targetId', 'authorUid', 'authorName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['targetType', 'targetId', 'authorUid', 'authorName', 'authorPhoto', 'text', 'createdAt'])
+        && data.targetType in ['story', 'poem', 'book', 'pdf', 'video', 'blog', 'quote', 'community', 'audio', 'joint']
+        && isValidId(data.targetId)
+        && isStr(data.authorUid, 1, 128)
+        && isStr(data.authorName, 1, 120)
+        && isOptStr(data, 'authorPhoto', 2048)
+        && isStr(data.text, 1, 2000)
+        && data.createdAt == request.time;
+    }
+
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId);
+      allow list: if true;
+      allow create: if isValidId(commentId) && isVerified() && isValidComment(incoming()) && incoming().authorUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(commentId) && isVerified() && (isAdmin() || existing().authorUid == request.auth.uid);
+    }
+
+    // Universal Content Engagement Stats (Likes, Shares, Comment Counts)
+    function isValidContentStat(data) {
+      return data.keys().hasAll(['targetType', 'targetId', 'likesCount', 'sharesCount', 'commentsCount', 'updatedAt'])
+        && data.keys().hasOnly(['targetType', 'targetId', 'likesCount', 'sharesCount', 'commentsCount', 'updatedAt'])
+        && data.targetType in ['story', 'poem', 'book', 'pdf', 'video', 'blog', 'quote', 'community', 'audio', 'joint']
+        && isValidId(data.targetId)
+        && data.likesCount is number && data.likesCount >= 0
+        && data.sharesCount is number && data.sharesCount >= 0
+        && data.commentsCount is number && data.commentsCount >= 0
+        && data.updatedAt == request.time;
+    }
+
+    match /content_stats/{statId} {
+      allow get: if isValidId(statId);
+      allow list: if true;
+      allow create: if isValidId(statId) && isVerified() && isValidContentStat(incoming())
+        && incoming().likesCount <= 1 && incoming().sharesCount <= 1 && incoming().commentsCount <= 1;
+      allow update: if isValidId(statId) && isVerified() && isValidContentStat(incoming())
+        && incoming().targetType == existing().targetType
+        && incoming().targetId == existing().targetId
+        && (
+          isAdmin() ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && (incoming().likesCount == existing().likesCount + 1 || (existing().likesCount > 0 && incoming().likesCount == existing().likesCount - 1))) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount', 'updatedAt'])
+            && incoming().sharesCount == existing().sharesCount + 1) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt'])
+            && incoming().commentsCount == existing().commentsCount + 1)
+        );
+      allow delete: if isValidId(statId) && isAdmin();
+    }
+
+    // Author Studio: Writer Profiles (Public literary bio/links, PII-free)
+    function isValidWriterProfile(data) {
+      return data.keys().hasAll(['userUid', 'name', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userUid', 'name', 'designationBn', 'designationEn', 'genres', 'shortBio', 'bio',
+          'vision', 'mission', 'message', 'contactUrl', 'photoUrl', 'coverUrl', 'updatedAt'
+        ])
+        && isValidId(data.userUid)
+        && isStr(data.name, 1, 120)
+        && isOptStr(data, 'designationBn', 160)
+        && isOptStr(data, 'designationEn', 160)
+        && isOptStr(data, 'genres', 240)
+        && isOptStr(data, 'shortBio', 500)
+        && isOptStr(data, 'bio', 4000)
+        && isOptStr(data, 'vision', 1500)
+        && isOptStr(data, 'mission', 1500)
+        && isOptStr(data, 'message', 1500)
+        && isOptStr(data, 'contactUrl', 1024)
+        && isOptStr(data, 'photoUrl', 500000)
+        && isOptStr(data, 'coverUrl', 500000)
+        && data.updatedAt == request.time;
+    }
+
+    match /writer_profiles/{userUid} {
+      allow get: if isValidId(userUid);
+      allow list: if true;
+      allow create, update: if isValidId(userUid) && isVerified() && isValidWriterProfile(incoming())
+        && (isAdmin() || (request.auth.uid == userUid && incoming().userUid == request.auth.uid));
+      allow delete: if isValidId(userUid) && isAdmin();
+    }
+
+    // Author Studio: Writer Submissions & Drafts
+    function isValidWriterSubmission(data) {
+      return data.keys().hasAll(['userUid', 'authorName', 'title', 'kind', 'target', 'body', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userUid', 'authorName', 'title', 'kind', 'target', 'category', 'excerpt', 'body',
+          'coverUrl', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userUid)
+        && isStr(data.authorName, 1, 120)
+        && isStr(data.title, 1, 240)
+        && isStr(data.kind, 1, 64)
+        && data.target in ['magazine', 'self', 'blog', 'exchange', 'library']
+        && isOptStr(data, 'category', 64)
+        && isOptStr(data, 'excerpt', 800)
+        && isStr(data.body, 1, 150000)
+        && isOptStr(data, 'coverUrl', 500000)
+        && data.status in ['draft', 'pending', 'approved', 'rejected']
+        && isOptStr(data, 'adminNote', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /writer_submissions/{subId} {
+      allow get: if isValidId(subId) && (
+        existing().status == 'approved' ||
+        (isVerified() && (isAdmin() || existing().userUid == request.auth.uid))
+      );
+      allow list: if (
+        existing().status == 'approved' ||
+        (isVerified() && (isAdmin() || existing().userUid == request.auth.uid))
+      );
+      allow create: if isValidId(subId) && isVerified() && isValidWriterSubmission(incoming())
+        && incoming().userUid == request.auth.uid
+        && incoming().status in ['draft', 'pending']
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(subId) && isVerified() && isValidWriterSubmission(incoming())
+        && incoming().userUid == existing().userUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (existing().userUid == request.auth.uid
+            && existing().status in ['draft', 'pending']
+            && incoming().status in ['draft', 'pending']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorName', 'title', 'kind', 'target', 'category', 'excerpt', 'body', 'coverUrl', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(subId) && isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+    }
+
+    // Author Studio: Verified Author Applications
+    function isValidAuthorApplication(data) {
+      return data.keys().hasAll(['userUid', 'name', 'bio', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userUid', 'name', 'genres', 'bio', 'sampleTitle', 'contactUrl', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userUid)
+        && isStr(data.name, 1, 120)
+        && isOptStr(data, 'genres', 240)
+        && isStr(data.bio, 1, 2500)
+        && isOptStr(data, 'sampleTitle', 240)
+        && isOptStr(data, 'contactUrl', 1024)
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptStr(data, 'adminNote', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /author_applications/{appId} {
+      allow get: if isValidId(appId) && isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow create: if isValidId(appId) && isVerified() && isValidAuthorApplication(incoming())
+        && incoming().userUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(appId) && isAdmin() && isValidAuthorApplication(incoming())
+        && incoming().userUid == existing().userUid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(appId) && isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+    }
+
+    // Shop Orders (PII isolated to owner or admin)
+    function isValidOrder(data) {
+      return data.keys().hasAll(['customerName', 'phone', 'address', 'zone', 'subtotal', 'total', 'items', 'status', 'userUid', 'createdAt'])
+        && data.keys().hasOnly(['customerName', 'phone', 'address', 'zone', 'deliveryCharge', 'deliveryFee', 'subtotal', 'total', 'items', 'note', 'status', 'userUid', 'createdAt', 'updatedAt'])
+        && isStr(data.customerName, 1, 120)
+        && isStr(data.phone, 6, 32)
+        && isStr(data.address, 3, 500)
+        && data.zone in ['dhaka', 'outside']
+        && isOptNum(data, 'deliveryCharge')
+        && isOptNum(data, 'deliveryFee')
+        && data.subtotal is number && data.subtotal >= 0
+        && data.total is number && data.total >= 0
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 25
+        && data.items[0] is map
+        && isOptStr(data, 'note', 500)
+        && data.status in ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']
+        && isStr(data.userUid, 1, 128)
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow create: if isValidId(orderId) && isVerified() && isValidOrder(incoming())
+        && incoming().userUid == request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isValidId(orderId) && isAdmin() && isValidOrder(incoming())
+        && incoming().userUid == existing().userUid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Admin 32-Tab Records (Single Google Admin Login, no extra password)
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['tab', 'title', 'createdAt'])
+        && data.keys().hasOnly([
+          'tab', 'title', 'subtitle', 'body', 'url', 'status', 'amount', 'extra', 'createdAt', 'updatedAt'
+        ])
+        && isStr(data.tab, 1, 40)
+        && isStr(data.title, 1, 300)
+        && isOptStr(data, 'subtitle', 400)
+        && isOptStr(data, 'body', 20000)
+        && isOptStr(data, 'url', 2048)
+        && isOptStr(data, 'status', 40)
+        && isOptNum(data, 'amount')
+        && (!('extra' in data) || data.extra is map)
+        && isOptNum(data, 'createdAt')
+        && isOptNum(data, 'updatedAt');
+    }
+
+    match /admin_records/{recordId} {
+      allow get: if isValidId(recordId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(recordId) && isAdmin() && isValidAdminRecord(incoming());
+      allow update: if isValidId(recordId) && isAdmin() && isValidAdminRecord(incoming());
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+  }
+}

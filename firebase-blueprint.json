@@ -1,0 +1,421 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global storefront, author profile, hero banner, delivery charges, and render cache version.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorBio": { "type": "string", "maxLength": 2000 },
+        "authorVerified": { "type": "boolean" },
+        "authorPhotoUrl": { "type": "string", "maxLength": 2048 },
+        "heroBannerUrl": { "type": "string", "maxLength": 2048 },
+        "heroTitle": { "type": "string", "maxLength": 200 },
+        "heroSubtitle": { "type": "string", "maxLength": 400 },
+        "socialLinks": { "type": "array" },
+        "dhakaDeliveryCharge": { "type": "number" },
+        "outsideDeliveryCharge": { "type": "number" },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "assetVersion": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorName", "authorVerified", "dhakaDeliveryCharge", "outsideDeliveryCharge", "assetVersion", "updatedAt"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Literary writings and verified world-religion notes.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "religion": { "type": "string", "maxLength": 64 },
+        "isVerifiedNote": { "type": "boolean" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 150000 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "coverUrl": { "type": "string", "maxLength": 500000 },
+        "googleDocUrl": { "type": "string", "maxLength": 2048 },
+        "featured": { "type": "boolean" },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "author", "category", "content", "featured", "likesCount", "createdAt", "updatedAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Hardcover and digital bookshelf catalog items.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "coverUrl": { "type": "string", "maxLength": 500000 },
+        "price": { "type": "number" },
+        "isForSale": { "type": "boolean" },
+        "inStock": { "type": "boolean" },
+        "pages": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "content": { "type": "string", "maxLength": 150000 },
+        "googleDocUrl": { "type": "string", "maxLength": 2048 },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "author", "category", "price", "isForSale", "inStock", "featured", "likesCount", "createdAt", "updatedAt"]
+    },
+    "PdfItem": {
+      "title": "PdfItem",
+      "description": "Free and premium PDF books catalog (real premium URLs stored separately in pdf_secrets).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "coverUrl": { "type": "string", "maxLength": 500000 },
+        "isPremium": { "type": "boolean" },
+        "price": { "type": "number" },
+        "publicUrl": { "type": "string", "maxLength": 2048 },
+        "previewUrl": { "type": "string", "maxLength": 2048 },
+        "fileSizeMb": { "type": "string", "maxLength": 32 },
+        "featured": { "type": "boolean" },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "author", "category", "isPremium", "price", "featured", "likesCount", "createdAt", "updatedAt"]
+    },
+    "PdfSecret": {
+      "title": "PdfSecret",
+      "description": "Admin-only protected storage for premium PDF source URLs.",
+      "type": "object",
+      "properties": {
+        "pdfId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "realUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pdfId", "realUrl", "updatedAt"]
+    },
+    "PdfCode": {
+      "title": "PdfCode",
+      "description": "SHA-256 keyed, AES-GCM encrypted purchase code entry for premium PDF unlock.",
+      "type": "object",
+      "properties": {
+        "pdfId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "encryptedUrl": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "iv": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pdfId", "codeHash", "encryptedUrl", "iv", "active", "maxUses", "usedCount", "createdAt", "updatedAt"]
+    },
+    "PdfCodeLog": {
+      "title": "PdfCodeLog",
+      "description": "Audit log for premium PDF code redemptions.",
+      "type": "object",
+      "properties": {
+        "pdfId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["unlocked", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pdfId", "codeHash", "userUid", "status", "createdAt"]
+    },
+    "Blog": {
+      "title": "Blog",
+      "description": "External blog links with extracted metadata and readable content.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "sourceUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "siteName": { "type": "string", "maxLength": 120 },
+        "author": { "type": "string", "maxLength": 120 },
+        "excerpt": { "type": "string", "maxLength": 1500 },
+        "content": { "type": "string", "maxLength": 150000 },
+        "coverUrl": { "type": "string", "maxLength": 500000 },
+        "category": { "type": "string", "maxLength": 64 },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "sourceUrl", "featured", "createdAt", "updatedAt"]
+    },
+    "Quote": {
+      "title": "Quote",
+      "description": "Short literary quotes for carousel and image card export.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "source": { "type": "string", "maxLength": 200 },
+        "themeColor": { "type": "string", "maxLength": 32 },
+        "featured": { "type": "boolean" },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "author", "featured", "likesCount", "createdAt", "updatedAt"]
+    },
+    "Poster": {
+      "title": "Poster",
+      "description": "Promotional and literary posters for carousel.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500000 },
+        "linkUrl": { "type": "string", "maxLength": 2048 },
+        "featured": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "imageUrl", "featured", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "YouTube single videos and full playlists.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "youtubeUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "youtubeId": { "type": "string", "maxLength": 64 },
+        "playlistId": { "type": "string", "maxLength": 128 },
+        "channelName": { "type": "string", "maxLength": 120 },
+        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
+        "category": { "type": "string", "maxLength": 64 },
+        "isPlaylist": { "type": "boolean" },
+        "playlistItems": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "youtubeUrl", "isPlaylist", "featured", "createdAt", "updatedAt"]
+    },
+    "RealityVideo": {
+      "title": "RealityVideo",
+      "description": "Categorized Netflix-style reality and documentary videos.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "youtubeUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "youtubeId": { "type": "string", "maxLength": 64 },
+        "channelName": { "type": "string", "maxLength": 120 },
+        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "youtubeUrl", "category", "featured", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Reader comments on stories, poems, books, PDFs, videos, blogs, quotes, or community posts.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["story", "poem", "book", "pdf", "video", "blog", "quote", "community", "audio", "joint"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorPhoto": { "type": "string", "maxLength": 2048 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetType", "targetId", "authorUid", "authorName", "text", "createdAt"]
+    },
+    "ContentStat": {
+      "title": "ContentStat",
+      "description": "Aggregate likes, shares, and comment counters for every story, poem, book, PDF, blog, and quote.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["story", "poem", "book", "pdf", "video", "blog", "quote", "community", "audio", "joint"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "likesCount": { "type": "number" },
+        "sharesCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetType", "targetId", "likesCount", "sharesCount", "commentsCount", "updatedAt"]
+    },
+    "WriterProfile": {
+      "title": "WriterProfile",
+      "description": "Public literary profile edited by registered writers and creators in Author Studio.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "designationBn": { "type": "string", "maxLength": 160 },
+        "designationEn": { "type": "string", "maxLength": 160 },
+        "genres": { "type": "string", "maxLength": 240 },
+        "shortBio": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 4000 },
+        "vision": { "type": "string", "maxLength": 1500 },
+        "mission": { "type": "string", "maxLength": 1500 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "contactUrl": { "type": "string", "maxLength": 1024 },
+        "photoUrl": { "type": "string", "maxLength": 500000 },
+        "coverUrl": { "type": "string", "maxLength": 500000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "name", "updatedAt"]
+    },
+    "WriterSubmission": {
+      "title": "WriterSubmission",
+      "description": "Stories, poems, essays, chapters, and community articles created in Author Studio.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "kind": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "target": { "type": "string", "enum": ["magazine", "self", "blog", "exchange", "library"] },
+        "category": { "type": "string", "maxLength": 64 },
+        "excerpt": { "type": "string", "maxLength": 800 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 150000 },
+        "coverUrl": { "type": "string", "maxLength": 500000 },
+        "status": { "type": "string", "enum": ["draft", "pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "authorName", "title", "kind", "target", "body", "status", "createdAt", "updatedAt"]
+    },
+    "AuthorApplication": {
+      "title": "AuthorApplication",
+      "description": "Applications submitted by readers to join as verified authors.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "genres": { "type": "string", "maxLength": 240 },
+        "bio": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "sampleTitle": { "type": "string", "maxLength": 240 },
+        "contactUrl": { "type": "string", "maxLength": 1024 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "name", "bio", "status", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Hardcover book shop customer orders (PII restricted to owner or admin).",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "address": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "zone": { "type": "string", "enum": ["dhaka", "outside"] },
+        "deliveryCharge": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "total": { "type": "number" },
+        "items": { "type": "array" },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "shipped", "delivered", "cancelled"] },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerName", "phone", "address", "zone", "deliveryCharge", "subtotal", "total", "items", "status", "userUid", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Admin role assignment document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["admin"] },
+        "email": { "type": "string", "maxLength": 254 }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global site settings (author profile, hero banner, delivery rates)."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Literary writings and verified religious notes."
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Bookshelf and hardcover shop catalog."
+    },
+    "/pdfs/{pdfId}": {
+      "schema": { "$ref": "#/entities/PdfItem" },
+      "description": "Free and premium PDF catalog."
+    },
+    "/pdf_secrets/{pdfId}": {
+      "schema": { "$ref": "#/entities/PdfSecret" },
+      "description": "Admin-only real URL storage for premium PDFs."
+    },
+    "/pdf_codes/{codeHash}": {
+      "schema": { "$ref": "#/entities/PdfCode" },
+      "description": "SHA-256 keyed, AES-GCM encrypted purchase codes for premium PDFs."
+    },
+    "/pdf_code_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PdfCodeLog" },
+      "description": "Audit log of premium PDF code redemptions."
+    },
+    "/blogs/{blogId}": {
+      "schema": { "$ref": "#/entities/Blog" },
+      "description": "External blog links with fetched metadata and content."
+    },
+    "/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/Quote" },
+      "description": "Quotes for carousel and image card export."
+    },
+    "/posters/{posterId}": {
+      "schema": { "$ref": "#/entities/Poster" },
+      "description": "Poster gallery and carousel."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/Video" },
+      "description": "YouTube single videos and playlists."
+    },
+    "/reality_videos/{videoId}": {
+      "schema": { "$ref": "#/entities/RealityVideo" },
+      "description": "Categorized reality and documentary videos."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Reader comments across stories, poems, books, PDFs, blogs, quotes, and community posts."
+    },
+    "/content_stats/{statId}": {
+      "schema": { "$ref": "#/entities/ContentStat" },
+      "description": "Public aggregate likes, shares, and comment counters per content item."
+    },
+    "/writer_profiles/{userUid}": {
+      "schema": { "$ref": "#/entities/WriterProfile" },
+      "description": "Writer Studio profiles authored by users."
+    },
+    "/writer_submissions/{subId}": {
+      "schema": { "$ref": "#/entities/WriterSubmission" },
+      "description": "Author Studio manuscripts, drafts, stories, poems, and blog submissions."
+    },
+    "/author_applications/{appId}": {
+      "schema": { "$ref": "#/entities/AuthorApplication" },
+      "description": "User applications for verified author status."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Hardcover book shop customer orders."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role records."
+    }
+  }
+}

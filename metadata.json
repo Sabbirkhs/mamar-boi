@@ -1,0 +1,6 @@
+{
+  "name": "MAMAR BOI | মামার বই",
+  "description": "বই, পাঠক ও চিন্তার এক নতুন ঠিকানা — প্রিমিয়াম ডিজিটাল বইয়ের দোকান",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

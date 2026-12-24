@@ -51,6 +51,7 @@ import {
 } from './lib/supabase';
 import { applyListOverrides, loadAdminOverrides } from './lib/adminOverrides';
 import { resolveFounderLinks } from './lib/founderLinks';
+import { mapAuthErrorToBengali } from './lib/authErrors';
 import { Navbar } from './components/Navbar';
 import { HeroAndProfile } from './components/HeroAndProfile';
 import { BookshelfAndShop } from './components/BookshelfAndShop';
@@ -155,6 +156,16 @@ export function AppContent() {
   const [selectedBlog, setSelectedBlog] = useState<Blog | null>(null);
   const [pdfFilterPreset, setPdfFilterPreset] = useState<'all' | 'free' | 'premium'>('all');
   const [libraryPanelPreset, setLibraryPanelPreset] = useState<ClassicPanelId>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authPopupHelp, setAuthPopupHelp] = useState(false);
+  const [authDomainHelp, setAuthDomainHelp] = useState(false);
+
+  const clearAuthError = useCallback(() => {
+    setAuthError('');
+    setAuthPopupHelp(false);
+    setAuthDomainHelp(false);
+  }, []);
 
   // Merge Firestore + existing MAMAR BOI Supabase books cleanly
   const books = useMemo(
@@ -185,16 +196,24 @@ export function AppContent() {
   }, [cart]);
 
   const handleGoogleSignIn = useCallback(async () => {
+    setAuthBusy(true);
+    clearAuthError();
     try {
       const cred = await signInWithGoogle();
       if (isVerifiedAdmin(cred.user)) {
         setSelectedBook(null);
         setActiveSection('admin');
       }
-    } catch {
-      // popup cancelled or blocked
+    } catch (err) {
+      const mapped = mapAuthErrorToBengali(err);
+      console.warn('Google sign-in failed:', mapped.code, err);
+      setAuthError(mapped.message);
+      setAuthPopupHelp(mapped.suggestPopupHelp);
+      setAuthDomainHelp(mapped.suggestDomainHelp);
+    } finally {
+      setAuthBusy(false);
     }
-  }, []);
+  }, [clearAuthError]);
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (u) => {
@@ -392,6 +411,34 @@ export function AppContent() {
         </div>
       )}
 
+      {authError && activeSection !== 'admin' && activeSection !== 'account' && activeSection !== 'writer' && (
+        <div className="bg-red-500/12 border-b border-red-500/30 text-red-800 dark:text-red-200 text-xs py-2.5 px-4">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">{authError}</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  clearAuthError();
+                  setSelectedBook(null);
+                  setActiveSection('account');
+                }}
+                className="px-3 py-1 rounded-lg bg-[#101a36] text-white text-[11px] font-bold cursor-pointer"
+              >
+                লগইন পেজে যান
+              </button>
+              <button
+                type="button"
+                onClick={clearAuthError}
+                className="px-2 py-1 rounded-lg border border-red-500/30 text-[11px] font-semibold cursor-pointer"
+              >
+                বন্ধ করুন
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-9">
         {loading && stories.length === 0 && books.length === 0 ? (
           <div className="py-24 text-center space-y-3">
@@ -580,6 +627,11 @@ export function AppContent() {
                 onOpenDiary={() => setDiaryOpen(true)}
                 onGoogleSignIn={handleGoogleSignIn}
                 onGoogleSignOut={() => signOutUser().catch(() => {})}
+                googleBusy={authBusy}
+                authError={authError}
+                authPopupHelp={authPopupHelp}
+                authDomainHelp={authDomainHelp}
+                onClearAuthError={clearAuthError}
               />
             )}
 
@@ -613,6 +665,11 @@ export function AppContent() {
                 onSettingsUpdated={setSettings}
                 onGoogleSignIn={handleGoogleSignIn}
                 onGoogleSignOut={() => signOutUser().catch(() => {})}
+                googleBusy={authBusy}
+                authError={authError}
+                authPopupHelp={authPopupHelp}
+                authDomainHelp={authDomainHelp}
+                onClearAuthError={clearAuthError}
               />
             )}
           </>

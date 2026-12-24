@@ -122,6 +122,11 @@ interface AdminPanelProps {
   onSettingsUpdated: (s: SiteSettings) => void;
   onGoogleSignIn?: () => void;
   onGoogleSignOut?: () => void;
+  googleBusy?: boolean;
+  authError?: string;
+  authPopupHelp?: boolean;
+  authDomainHelp?: boolean;
+  onClearAuthError?: () => void;
 }
 
 type AdminTab =
@@ -166,6 +171,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onSettingsUpdated,
   onGoogleSignIn,
   onGoogleSignOut,
+  googleBusy = false,
+  authError = '',
+  authPopupHelp = false,
+  authDomainHelp = false,
+  onClearAuthError,
 }) => {
   const [tab, setTab] = useState<AdminTab>('settings');
   const [statusMsg, setStatusMsg] = useState('');
@@ -292,6 +302,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           currentEmail={user?.email}
           onGoogleSignIn={() => onGoogleSignIn?.()}
           onGoogleSignOut={onGoogleSignOut}
+          googleBusy={googleBusy}
+          errorMsg={authError}
+          suggestPopupHelp={authPopupHelp}
+          suggestDomainHelp={authDomainHelp}
+          onClearError={onClearAuthError}
         />
       </div>
     );

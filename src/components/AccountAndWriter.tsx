@@ -220,6 +220,11 @@ interface AccountAndWriterProps {
   onOpenDiary: () => void;
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
+  googleBusy?: boolean;
+  authError?: string;
+  authPopupHelp?: boolean;
+  authDomainHelp?: boolean;
+  onClearAuthError?: () => void;
 }
 
 function readWishlistIds(): string[] {
@@ -246,6 +251,11 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
   onOpenDiary,
   onGoogleSignIn,
   onGoogleSignOut,
+  googleBusy = false,
+  authError = '',
+  authPopupHelp = false,
+  authDomainHelp = false,
+  onClearAuthError,
 }) => {
   const isGoogleAdmin = isVerifiedAdmin(user);
   const waNumber = sanitizeWhatsappNumber(sbSettings.whatsapp || settings.whatsappNumber || '');
@@ -1027,7 +1037,7 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
         </div>
       </section>
 
-      {/* Extraordinary Editorial Login Screen when neither Google nor Supabase signed in */}
+      {/* Rokomari-Style E-Commerce Login Screen when neither Google nor Supabase signed in */}
       {!user && !sbSession && (
         <LoginPanel
           variant="account"
@@ -1043,8 +1053,15 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
           onNameChange={setSbNameInput}
           onEmailSubmit={handleSbAuthSubmit}
           busy={busy}
-          errorMsg={error}
+          googleBusy={googleBusy}
+          errorMsg={error || authError}
           noticeMsg={notice}
+          suggestPopupHelp={Boolean(authError && authPopupHelp)}
+          suggestDomainHelp={Boolean(authError && authDomainHelp)}
+          onClearError={() => {
+            setError('');
+            onClearAuthError?.();
+          }}
         />
       )}
 

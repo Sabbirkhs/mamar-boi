@@ -50,6 +50,7 @@ import {
   SupabaseWriter,
 } from './lib/supabase';
 import { applyListOverrides, loadAdminOverrides } from './lib/adminOverrides';
+import { resolveFounderLinks } from './lib/founderLinks';
 import { Navbar } from './components/Navbar';
 import { HeroAndProfile } from './components/HeroAndProfile';
 import { BookshelfAndShop } from './components/BookshelfAndShop';
@@ -62,6 +63,7 @@ import { ReadingDiaryModal } from './components/ReadingDiaryModal';
 import { AdminPanel } from './components/AdminPanel';
 import { AccountAndWriter } from './components/AccountAndWriter';
 import { ProductDetailPage } from './components/ProductDetailPage';
+import { ClassicPanelId } from './components/ClassicLibraryPanels';
 
 const CART_KEY = 'dp_cart_v1';
 const DARK_KEY = 'dp_dark_v1';
@@ -151,6 +153,8 @@ export function AppContent() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [selectedPdf, setSelectedPdf] = useState<PdfItem | null>(null);
   const [selectedBlog, setSelectedBlog] = useState<Blog | null>(null);
+  const [pdfFilterPreset, setPdfFilterPreset] = useState<'all' | 'free' | 'premium'>('all');
+  const [libraryPanelPreset, setLibraryPanelPreset] = useState<ClassicPanelId>(null);
 
   // Merge Firestore + existing MAMAR BOI Supabase books cleanly
   const books = useMemo(
@@ -180,8 +184,22 @@ export function AppContent() {
     }
   }, [cart]);
 
+  const handleGoogleSignIn = useCallback(async () => {
+    try {
+      const cred = await signInWithGoogle();
+      if (isVerifiedAdmin(cred.user)) {
+        setSelectedBook(null);
+        setActiveSection('admin');
+      }
+    } catch {
+      // popup cancelled or blocked
+    }
+  }, []);
+
   useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, (u) => setUser(u));
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+    });
     const unsubQuota = onQuotaStatusChange(setQuotaNotice);
     testConnection();
     return () => {
@@ -260,7 +278,7 @@ export function AppContent() {
           ? ({ ...(sbData?.founderProfile || {}), ...founderOv } as SupabaseFounderProfile)
           : sbData?.founderProfile || null
       );
-      setFounderLinks(sbData?.founderLinks || []);
+      setFounderLinks(resolveFounderLinks(sbData?.founderLinks || [], founderOv?.custom_links));
       setFounderPosts(sbData?.founderPosts || []);
       if (sbData?.siteSettings) {
         setSbSettings(sbData.siteSettings);
@@ -281,19 +299,53 @@ export function AppContent() {
 
   const navigateToSection = (sec: ActiveSection) => {
     setSelectedBook(null);
+    if (sec !== 'library') setLibraryPanelPreset(null);
     setActiveSection(sec);
   };
 
-  const handleAddToCart = (book: Book, qty = 1, openCartDrawer = true) => {
+  const handleNavigatePdf = (filter: 'all' | 'free' | 'premium') => {
+    setSelectedBook(null);
+    setSelectedPdf(null);
+    setPdfFilterPreset(filter);
+    setActiveSection('pdf');
+  };
+
+  const handleOpenLibraryPanel = (panel: ClassicPanelId) => {
+    setSelectedBook(null);
+    setLibraryPanelPreset(panel);
+    setActiveSection('library');
+  };
+
+  const handleAddToCart = (
+    book: Book,
+    qty = 1,
+    openCartDrawer = true,
+    format?: 'hardcover' | 'ebook',
+    downloadUrl?: string
+  ) => {
     const safeQty = Math.max(1, Math.floor(qty));
     setCart((prev) => {
-      const existing = prev.find((i) => i.bookId === book.id);
+      const existing = prev.find(
+        (i) => i.bookId === book.id && (i.format || undefined) === (format || undefined)
+      );
       if (existing) {
         return prev.map((i) =>
-          i.bookId === book.id ? { ...i, qty: i.qty + safeQty } : i
+          i.bookId === book.id && (i.format || undefined) === (format || undefined)
+            ? { ...i, qty: i.qty + safeQty, downloadUrl: downloadUrl || i.downloadUrl }
+            : i
         );
       }
-      return [...prev, { bookId: book.id, title: book.title, price: book.price, qty: safeQty }];
+      return [
+        ...prev,
+        {
+          bookId: book.id,
+          title: book.title,
+          price: book.price,
+          qty: safeQty,
+          ...(format ? { format } : {}),
+          ...(downloadUrl ? { downloadUrl } : {}),
+        },
+      ];
     });
     if (openCartDrawer) {
       setCartOpen(true);
@@ -330,7 +382,7 @@ export function AppContent() {
         onSelectTheme={setThemeId}
         user={user}
         isAdmin={isAdmin}
-        onSignIn={() => signInWithGoogle().catch(() => {})}
+        onSignIn={handleGoogleSignIn}
         onSignOut={() => signOutUser().catch(() => {})}
       />
 
@@ -381,19 +433,28 @@ export function AppContent() {
               setSelectedStory(st);
               setActiveSection(st.kind === 'religion' ? 'religions' : 'library');
             }}
-            onRequestSignIn={() => signInWithGoogle().catch(() => {})}
+            onRequestSignIn={handleGoogleSignIn}
           />
         ) : (
           <>
             {activeSection === 'home' && (
               <HeroAndProfile
                 settings={settings}
+                sbSettings={sbSettings}
                 stories={stories}
                 books={books}
+                rawBooks={supabaseRawBooks}
                 pdfs={pdfs}
                 authors={supabaseAuthors}
                 testimonials={supabaseTestimonials}
+                founderProfile={founderProfile}
+                founderLinks={founderLinks}
+                founderPosts={founderPosts}
+                user={user}
+                onRequestSignIn={handleGoogleSignIn}
                 onNavigate={navigateToSection}
+                onNavigatePdf={handleNavigatePdf}
+                onOpenLibraryPanel={handleOpenLibraryPanel}
                 onOpenStory={(st) => {
                   setSelectedStory(st);
                   setActiveSection(st.kind === 'religion' ? 'religions' : 'library');
@@ -415,19 +476,20 @@ export function AppContent() {
                 cart={cart}
                 cartOpen={cartOpen}
                 onCloseCart={() => setCartOpen(false)}
-                onAddToCart={(bk) => handleAddToCart(bk, 1, true)}
+                onAddToCart={(bk, fmt) => handleAddToCart(bk, 1, true, fmt)}
                 onUpdateQty={handleUpdateQty}
                 onRemoveFromCart={handleRemoveFromCart}
                 onClearCart={() => setCart([])}
                 onSelectBook={(bk) => setSelectedBook(bk)}
                 user={user}
-                onRequestSignIn={() => signInWithGoogle().catch(() => {})}
+                onRequestSignIn={handleGoogleSignIn}
               />
             )}
 
             {(activeSection === 'library' || activeSection === 'religions') && (
               <LibraryAndReligions
                 mode={activeSection}
+                initialPanel={activeSection === 'library' ? libraryPanelPreset : null}
                 stories={stories}
                 books={books}
                 rawBooks={supabaseRawBooks}
@@ -452,7 +514,7 @@ export function AppContent() {
                 onNavigate={navigateToSection}
                 onOpenDiary={() => setDiaryOpen(true)}
                 user={user}
-                onRequestSignIn={() => signInWithGoogle().catch(() => {})}
+                onRequestSignIn={handleGoogleSignIn}
                 onStoryUpdated={(updated) => {
                   setStories((prev) =>
                     prev.map((s) => (s.id === updated.id ? updated : s))
@@ -465,10 +527,14 @@ export function AppContent() {
             {activeSection === 'pdf' && (
               <PdfLibraryAndReader
                 pdfs={pdfs}
+                books={books}
+                rawBooks={supabaseRawBooks}
+                initialFilter={pdfFilterPreset}
                 selectedPdf={selectedPdf}
                 onSelectPdf={setSelectedPdf}
+                onOpenBook={(bk) => setSelectedBook(bk)}
                 user={user}
-                onRequestSignIn={() => signInWithGoogle().catch(() => {})}
+                onRequestSignIn={handleGoogleSignIn}
               />
             )}
 
@@ -478,7 +544,7 @@ export function AppContent() {
                 videos={videos}
                 realityVideos={realityVideos}
                 user={user}
-                onRequestSignIn={() => signInWithGoogle().catch(() => {})}
+                onRequestSignIn={handleGoogleSignIn}
               />
             )}
 
@@ -491,7 +557,7 @@ export function AppContent() {
                 selectedBlog={selectedBlog}
                 onSelectBlog={setSelectedBlog}
                 user={user}
-                onRequestSignIn={() => signInWithGoogle().catch(() => {})}
+                onRequestSignIn={handleGoogleSignIn}
               />
             )}
 
@@ -500,13 +566,19 @@ export function AppContent() {
                 mode={activeSection}
                 user={user}
                 books={books}
+                rawBooks={supabaseRawBooks}
+                pdfs={pdfs}
                 writers={supabaseWriters}
                 settings={settings}
                 sbSettings={sbSettings}
                 onNavigate={navigateToSection}
                 onOpenBook={(bk) => setSelectedBook(bk)}
+                onOpenPdf={(pd) => {
+                  setSelectedPdf(pd);
+                  setActiveSection('pdf');
+                }}
                 onOpenDiary={() => setDiaryOpen(true)}
-                onGoogleSignIn={() => signInWithGoogle().catch(() => {})}
+                onGoogleSignIn={handleGoogleSignIn}
                 onGoogleSignOut={() => signOutUser().catch(() => {})}
               />
             )}
@@ -539,6 +611,8 @@ export function AppContent() {
                 realityVideos={realityVideos}
                 onRefreshAll={() => loadAllData(true)}
                 onSettingsUpdated={setSettings}
+                onGoogleSignIn={handleGoogleSignIn}
+                onGoogleSignOut={() => signOutUser().catch(() => {})}
               />
             )}
           </>
@@ -555,13 +629,13 @@ export function AppContent() {
           cart={cart}
           cartOpen={cartOpen}
           onCloseCart={() => setCartOpen(false)}
-          onAddToCart={(bk) => handleAddToCart(bk, 1, true)}
+          onAddToCart={(bk, fmt) => handleAddToCart(bk, 1, true, fmt)}
           onUpdateQty={handleUpdateQty}
           onRemoveFromCart={handleRemoveFromCart}
           onClearCart={() => setCart([])}
           onSelectBook={() => {}}
           user={user}
-          onRequestSignIn={() => signInWithGoogle().catch(() => {})}
+          onRequestSignIn={handleGoogleSignIn}
         />
       )}
 

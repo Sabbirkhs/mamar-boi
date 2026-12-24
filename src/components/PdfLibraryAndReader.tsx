@@ -13,6 +13,7 @@ import {
   X,
   KeyRound,
   BookOpen,
+  ShoppingBag,
 } from 'lucide-react';
 import {
   addDoc,
@@ -22,10 +23,12 @@ import {
   increment,
   updateDoc,
 } from 'firebase/firestore';
-import { PdfCode, PdfItem, PdfSecret } from '../types/dhushor';
+import { Book, PdfCode, PdfItem, PdfSecret } from '../types/dhushor';
 import { db, User } from '../lib/firebase';
 import { decryptSecretUrl, sha256Hex } from '../lib/crypto';
 import { saveReadingProgress } from '../lib/defaults';
+import { SupabaseBookRaw } from '../lib/supabase';
+import { mapRawBooksToPdfItems } from '../lib/ecommerce';
 import { VerifiedAuthor } from './Icon3D';
 import { EngagementBar } from './EngagementBar';
 
@@ -33,8 +36,12 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface PdfLibraryAndReaderProps {
   pdfs: PdfItem[];
+  books?: Book[];
+  rawBooks?: SupabaseBookRaw[];
+  initialFilter?: 'all' | 'free' | 'premium';
   selectedPdf: PdfItem | null;
   onSelectPdf: (pdf: PdfItem | null) => void;
+  onOpenBook?: (book: Book) => void;
   user: User | null;
   onRequestSignIn?: () => void;
 }
@@ -62,14 +69,27 @@ function saveUnlockedUrl(pdfId: string, url: string) {
 
 export const PdfLibraryAndReader: React.FC<PdfLibraryAndReaderProps> = ({
   pdfs,
+  books = [],
+  rawBooks = [],
+  initialFilter = 'all',
   selectedPdf,
   onSelectPdf,
+  onOpenBook,
   user,
   onRequestSignIn,
 }) => {
-  const [filter, setFilter] = useState<'all' | 'free' | 'premium'>('all');
+  const [filter, setFilter] = useState<'all' | 'free' | 'premium'>(initialFilter);
   const [unlockedUrls, setUnlockedUrls] = useState<Record<string, string>>(() =>
     getStoredUnlockedMap()
+  );
+
+  useEffect(() => {
+    setFilter(initialFilter);
+  }, [initialFilter]);
+
+  const allPdfItems = React.useMemo(
+    () => mapRawBooksToPdfItems(rawBooks, pdfs),
+    [rawBooks, pdfs]
   );
 
   // Code unlock modal
@@ -88,15 +108,38 @@ export const PdfLibraryAndReader: React.FC<PdfLibraryAndReaderProps> = ({
   const [viewerError, setViewerError] = useState('');
   const [activeResolvedUrl, setActiveResolvedUrl] = useState('');
 
-  const filtered = pdfs.filter((p) => (filter === 'all' ? true : p.accessType === filter));
+  const freeCount = allPdfItems.filter((p) => p.accessType === 'free').length;
+  const premiumCount = allPdfItems.filter((p) => p.accessType === 'premium').length;
+  const filtered = allPdfItems.filter((p) =>
+    filter === 'all' ? true : p.accessType === filter
+  );
 
   const getViewerFetchUrl = (rawUrl: string) => {
     if (rawUrl.startsWith('/')) return rawUrl;
     return `/api/pdf-proxy?url=${encodeURIComponent(rawUrl)}`;
   };
 
+  const findLinkedBook = (pdf: PdfItem): Book | undefined => {
+    if (pdf.id.startsWith('sb_pdf_')) {
+      const sbId = pdf.id.slice('sb_pdf_'.length);
+      const exact = books.find((b) => b.id === `sb_${sbId}`);
+      if (exact) return exact;
+    }
+    const lower = pdf.title.trim().toLowerCase();
+    return books.find((b) => b.title.trim().toLowerCase() === lower);
+  };
+
   const openPdfInReader = (pdf: PdfItem) => {
+    const linkedBook = findLinkedBook(pdf);
+    if (pdf.id.startsWith('sb_pdf_') && linkedBook && onOpenBook) {
+      onOpenBook(linkedBook);
+      return;
+    }
     if (pdf.accessType === 'premium' && !unlockedUrls[pdf.id]) {
+      if (linkedBook && onOpenBook) {
+        onOpenBook(linkedBook);
+        return;
+      }
       setUnlockTarget(pdf);
       setCodeInput('');
       setUnlockError('');
@@ -256,6 +299,7 @@ export const PdfLibraryAndReader: React.FC<PdfLibraryAndReaderProps> = ({
             codeHash,
             userUid: user.uid,
             userEmail: user.email || '',
+            status: 'unlocked',
             redeemedAt: Date.now(),
           });
         } catch {
@@ -287,18 +331,18 @@ export const PdfLibraryAndReader: React.FC<PdfLibraryAndReaderProps> = ({
 
         <div className="flex items-center gap-1.5 bg-[var(--dp-surface)] p-1 rounded-xl border border-[var(--dp-border)]">
           {[
-            { id: 'all', label: 'সব' },
-            { id: 'free', label: 'ফ্রি পিডিএফ' },
-            { id: 'premium', label: 'প্রিমিয়াম' },
+            { id: 'all', label: `সব PDF (${allPdfItems.length})` },
+            { id: 'free', label: `ফ্রি (${freeCount})` },
+            { id: 'premium', label: `প্রিমিয়াম (${premiumCount})` },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setFilter(tab.id as 'all' | 'free' | 'premium')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
                 filter === tab.id
                   ? 'bg-[#101a36] text-white dark:bg-[#dfb15b] dark:text-[#101a36]'
-                  : 'text-[var(--dp-muted)]'
+                  : 'text-[var(--dp-muted)] hover:text-[var(--dp-heading)]'
               }`}
             >
               {tab.label}
@@ -380,30 +424,50 @@ export const PdfLibraryAndReader: React.FC<PdfLibraryAndReaderProps> = ({
                     <button
                       type="button"
                       onClick={() => openPdfInReader(pdf)}
-                      className="flex-1 py-2 rounded-xl bg-[#101a36] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 cursor-pointer"
+                      className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                        isPremium && !isUnlocked
+                          ? 'btn-3d-gold text-white'
+                          : 'bg-[#101a36] text-white hover:opacity-90'
+                      }`}
                     >
                       {isPremium && !isUnlocked ? (
                         <>
-                          <KeyRound className="w-3.5 h-3.5 text-[#dfb15b]" />
-                          <span>কোড দিয়ে আনলক</span>
+                          {pdf.id.startsWith('sb_pdf_') ? (
+                            <ShoppingBag className="w-3.5 h-3.5" />
+                          ) : (
+                            <KeyRound className="w-3.5 h-3.5" />
+                          )}
+                          <span>{pdf.id.startsWith('sb_pdf_') ? 'ই-বুকটি কিনুন' : 'কোড দিয়ে আনলক'}</span>
                         </>
                       ) : (
                         <>
-                          <BookOpen className="w-3.5 h-3.5" />
-                          <span>অ্যাপেই পড়ুন</span>
+                          <BookOpen className="w-3.5 h-3.5 text-[#dfb15b]" />
+                          <span>অনলাইনে পড়ুন</span>
                         </>
                       )}
                     </button>
 
-                    {pdf.allowDownload && isUnlocked && (pdf.fileUrl || unlockedUrls[pdf.id]) && (
-                      <a
-                        href={getViewerFetchUrl(unlockedUrls[pdf.id] || pdf.fileUrl || '')}
-                        download={`${pdf.title}.pdf`}
-                        className="p-2 rounded-xl border border-[var(--dp-border)] hover:bg-[var(--dp-surface-alt)]"
-                        title="পিডিএফ ডাউনলোড"
-                      >
-                        <Download className="w-4 h-4" />
-                      </a>
+                    {!isPremium && (
+                      pdf.fileUrl || unlockedUrls[pdf.id] ? (
+                        <a
+                          href={getViewerFetchUrl(unlockedUrls[pdf.id] || pdf.fileUrl || '')}
+                          download={`${pdf.title}.pdf`}
+                          className="btn-3d-gold px-3.5 py-2.5 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                          title="পিডিএফ ডাউনলোড"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>ডাউনলোড</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openPdfInReader(pdf)}
+                          className="btn-3d-gold px-3.5 py-2.5 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>ডাউনলোড</span>
+                        </button>
+                      )
                     )}
                   </div>
                   <EngagementBar

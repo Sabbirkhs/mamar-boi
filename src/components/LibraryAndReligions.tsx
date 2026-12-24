@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { getPopularBooks } from '../lib/popularBooks';
 import { resolveBookCover } from '../lib/autoCover';
+import { isBookIslamic, isEbookCatalogBook } from '../lib/ecommerce';
 import {
   ActiveSection,
   Book,
@@ -82,6 +83,7 @@ import { Icon3D, Icon3DTone, VerifiedAuthor } from './Icon3D';
 
 interface LibraryAndReligionsProps {
   mode: 'library' | 'religions';
+  initialPanel?: ClassicPanelId;
   stories: Story[];
   books?: Book[];
   rawBooks?: SupabaseBookRaw[];
@@ -112,6 +114,7 @@ interface LibraryAndReligionsProps {
 
 export const LibraryAndReligions: React.FC<LibraryAndReligionsProps> = ({
   mode,
+  initialPanel = null,
   stories,
   books = [],
   rawBooks = [],
@@ -140,7 +143,27 @@ export const LibraryAndReligions: React.FC<LibraryAndReligionsProps> = ({
   onStoryUpdated,
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>('সব');
-  const [activePanel, setActivePanel] = useState<ClassicPanelId>(null);
+  const [activePanel, setActivePanel] = useState<ClassicPanelId>(initialPanel);
+
+  useEffect(() => {
+    if (mode === 'library' && initialPanel) {
+      setActivePanel(initialPanel);
+      const timer = window.setTimeout(() => {
+        document.getElementById('mb-classic-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
+  }, [mode, initialPanel]);
+
+  const islamicBooks = React.useMemo(() => {
+    if (mode !== 'religions') return [];
+    return books.filter((bk) => {
+      const rb = bk.id.startsWith('sb_')
+        ? rawBooks.find((r) => `sb_${r.id}` === bk.id)
+        : undefined;
+      return isBookIslamic(bk, rb);
+    });
+  }, [mode, books, rawBooks]);
   const [favorites, setFavorites] = useState<string[]>(() => getFavorites());
   const [bookmarks, setBookmarks] = useState<string[]>(() => getBookmarks());
   const [slideIdx, setSlideIdx] = useState(0);
@@ -599,11 +622,81 @@ export const LibraryAndReligions: React.FC<LibraryAndReligionsProps> = ({
           </h2>
           <p className="text-sm text-[var(--dp-muted)] mt-1">
             {mode === 'religions'
-              ? 'পৃথিবীর প্রধান ধর্মসমূহের নির্ভরযোগ্য তথ্যসূত্র, ধর্মগ্রন্থ ও তুলনামূলক নোট'
+              ? 'পৃথিবীর প্রধান ধর্মসমূহের নির্ভরযোগ্য তথ্যসূত্র, ইসলামিক বই ও তুলনামূলক নোট'
               : 'স্লাইডার, বিশেষ বই, নতুন আইকন ও ১১টি সাহিত্য বিভাগের একীভূত পাঠাগার'}
           </p>
         </div>
       </div>
+
+      {/* Inside World Religions: Islamic Books Grid */}
+      {mode === 'religions' && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[var(--dp-border)] pb-2.5">
+            <div>
+              <span className="text-[11px] font-semibold tracking-[0.14em] uppercase text-emerald-700 dark:text-emerald-400">
+                ISLAMIC BOOKS
+              </span>
+              <h3 className="font-serif-bn text-xl font-bold text-[var(--dp-heading)]">
+                ইসলামিক বই ও সংকলন ({islamicBooks.length}টি)
+              </h3>
+            </div>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('bookshelf')}
+                className="text-xs font-semibold text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)] hover:underline cursor-pointer"
+              >
+                সব বইঘরে দেখুন →
+              </button>
+            )}
+          </div>
+          {islamicBooks.length === 0 ? (
+            <div className="p-6 rounded-2xl border border-dashed border-[var(--dp-border)] text-center text-sm text-[var(--dp-muted)]">
+              এই মুহূর্তে আলাদাভাবে ট্যাগ করা কোনো ইসলামিক বই পাওয়া যায়নি। নিচে যাচাইকৃত ধর্মীয় নোটগুলো পড়তে পারেন।
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+              {islamicBooks.map((bk) => {
+                const rb = bk.id.startsWith('sb_')
+                  ? rawBooks.find((r) => `sb_${r.id}` === bk.id)
+                  : undefined;
+                const isEbook = isEbookCatalogBook(bk, rb);
+                return (
+                  <button
+                    key={bk.id}
+                    type="button"
+                    onClick={() => onSelectBook?.(bk)}
+                    className="tile-3d text-left rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] hover:border-emerald-500 p-3 flex flex-col gap-2.5 cursor-pointer"
+                  >
+                    <div className="aspect-[2/3] w-full rounded-xl overflow-hidden bg-[var(--dp-navy)] border border-black/10 relative">
+                      <img
+                        src={resolveBookCover(bk)}
+                        alt={bk.title}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-emerald-700/90 text-white text-[10px] font-bold">
+                        {bk.price <= 0 ? 'ফ্রি' : isEbook ? 'ই-বুক' : 'হার্ডকভার'}
+                      </span>
+                    </div>
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="font-serif-bn font-bold text-xs sm:text-sm text-[var(--dp-heading)] line-clamp-2">
+                        {bk.title}
+                      </div>
+                      <div className="text-[11px] text-[var(--dp-muted)] truncate">
+                        {bk.author}
+                      </div>
+                      <div className="text-xs font-bold text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)] tabular-nums pt-0.5">
+                        {bk.price > 0 ? `৳ ${bk.price}` : 'বিনামূল্যে'}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Inside Library: Promo Slide System + Featured Book Horizontal Slider + All Hub Icons (incl. 3 new icons) */}
       {mode === 'library' && (

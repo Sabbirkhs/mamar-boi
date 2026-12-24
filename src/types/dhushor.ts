@@ -64,6 +64,7 @@ export interface SiteSettings {
   outsideDhakaDeliveryFee: number;
   assetVersion: number;
   popularBookIds?: string[];
+  showcaseBookIds?: string[];
   heroStoryIds?: string[];
   updatedAt?: number;
 }
@@ -240,6 +241,8 @@ export interface OrderCartItem {
   title: string;
   price: number;
   qty: number;
+  format?: 'hardcover' | 'ebook';
+  downloadUrl?: string;
 }
 
 export interface OrderItem {

@@ -63,8 +63,16 @@ import {
   sha256Hex,
 } from '../lib/crypto';
 import { invalidateAllCaches, invalidateCache } from '../lib/cache';
-import { computeNextPopularIds, isBookPopular } from '../lib/popularBooks';
+import {
+  computeNextPopularIds,
+  computeNextShowcaseIds,
+  getShowcaseBooks,
+  isBookInShowcase,
+  isBookPopular,
+  sanitizeSiteSettingsForFirestore,
+} from '../lib/popularBooks';
 import { resolveBookCover } from '../lib/autoCover';
+import { LoginPanel } from './LoginPanel';
 import {
   SupabaseAudioTrack,
   SupabaseAuthor,
@@ -82,6 +90,7 @@ import {
 import { getValidSbSession, sbAuthedUpdate } from '../lib/supabaseAuth';
 import { deleteEntityItem, saveEntityEdit } from '../lib/adminOverrides';
 import { ClassicAdminManager } from './ClassicAdminManager';
+import { FounderLinksManager } from './FounderLinksManager';
 import { Icon3D, Icon3DTone, VerifiedAuthor } from './Icon3D';
 
 interface AdminPanelProps {
@@ -111,6 +120,8 @@ interface AdminPanelProps {
   realityVideos: RealityVideo[];
   onRefreshAll: () => Promise<void>;
   onSettingsUpdated: (s: SiteSettings) => void;
+  onGoogleSignIn?: () => void;
+  onGoogleSignOut?: () => void;
 }
 
 type AdminTab =
@@ -153,12 +164,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   realityVideos,
   onRefreshAll,
   onSettingsUpdated,
+  onGoogleSignIn,
+  onGoogleSignOut,
 }) => {
   const [tab, setTab] = useState<AdminTab>('settings');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [popularBusyId, setPopularBusyId] = useState('');
+  const [showcaseBusyId, setShowcaseBusyId] = useState('');
   const mergedCatalog = allBooks && allBooks.length > 0 ? allBooks : books;
 
   // Dirty-guarded SiteSettings form
@@ -272,11 +286,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   if (!isVerifiedAdmin(user)) {
     return (
-      <div className="p-10 rounded-3xl border border-[var(--dp-border)] bg-[var(--dp-surface)] text-center space-y-3">
-        <h2 className="text-xl font-bold">অ্যাডমিন অনুমোদন প্রয়োজন</h2>
-        <p className="text-sm text-[var(--dp-muted)]">
-          অ্যাডমিন প্যানেল ব্যবহার করতে অনুমোদিত Google অ্যাকাউন্ট দিয়ে লগইন করুন।
-        </p>
+      <div className="max-w-4xl mx-auto py-4">
+        <LoginPanel
+          variant="admin"
+          currentEmail={user?.email}
+          onGoogleSignIn={() => onGoogleSignIn?.()}
+          onGoogleSignOut={onGoogleSignOut}
+        />
       </div>
     );
   }
@@ -299,7 +315,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         assetVersion: (next.assetVersion || 1) + 1,
         updatedAt: Date.now(),
       };
-      await setDoc(doc(db, 'site_settings', 'main'), payload, { merge: true });
+      const cleanPayload = sanitizeSiteSettingsForFirestore(payload);
+      await setDoc(doc(db, 'site_settings', 'main'), cleanPayload, { merge: true });
       invalidateCache('doc_site_settings_main');
       setSettingsDirty(false);
       setSettingsForm(payload);
@@ -464,7 +481,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           assetVersion: (settings.assetVersion || 1) + 1,
           updatedAt: Date.now(),
         };
-        await setDoc(doc(db, 'site_settings', 'main'), nextSettings, { merge: true });
+        await setDoc(
+          doc(db, 'site_settings', 'main'),
+          sanitizeSiteSettingsForFirestore(nextSettings),
+          { merge: true }
+        );
         invalidateCache('doc_site_settings_main');
         onSettingsUpdated(nextSettings);
       }
@@ -777,9 +798,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const handleToggleFeatured = async (col: string, id: string, current: boolean) => {
     setBusy(true);
     try {
-      await updateDoc(doc(db, col, id), { featured: !current });
+      await updateDoc(doc(db, col, id), { featured: !current, updatedAt: Date.now() });
       invalidateCache(`col_${col}_100`);
       await onRefreshAll();
+      notify('ফিচার্ড স্ট্যাটাস আপডেট হয়েছে!');
     } catch (err) {
       fail(err, 'আপডেট করা যায়নি');
     } finally {
@@ -797,34 +819,72 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         assetVersion: (settings.assetVersion || 1) + 1,
         updatedAt: Date.now(),
       };
-      await setDoc(doc(db, 'site_settings', 'main'), nextSettings, { merge: true });
+      await setDoc(
+        doc(db, 'site_settings', 'main'),
+        sanitizeSiteSettingsForFirestore(nextSettings),
+        { merge: true }
+      );
       invalidateCache('doc_site_settings_main');
+      setSettingsForm(nextSettings);
       onSettingsUpdated(nextSettings);
 
       const nowPopular = nextIds.includes(book.id);
-      // Sync native flag on Firestore books or authenticated Supabase books
       if (book.id.startsWith('sb_')) {
         const sbId = book.id.slice(3);
-        const sbSession = await getValidSbSession();
-        if (sbSession) {
-          await sbAuthedUpdate('books', `?id=eq.${encodeURIComponent(sbId)}`, {
-            is_popular: nowPopular,
-          }).catch(() => null);
-        }
+        await saveEntityEdit('book', sbId, { is_popular: nowPopular }).catch(() => null);
       } else {
-        await updateDoc(doc(db, 'books', book.id), { featured: nowPopular }).catch(() => null);
+        await updateDoc(doc(db, 'books', book.id), {
+          featured: nowPopular,
+          updatedAt: Date.now(),
+        }).catch(() => null);
         invalidateCache('col_books_100');
       }
 
       notify(
         nowPopular
-          ? `«${book.title}» জনপ্রিয় বই হিসেবে সেট করা হয়েছে!`
-          : `«${book.title}» জনপ্রিয় তালিকা থেকে সরানো হয়েছে।`
+          ? `«${book.title}» জনপ্রিয় বই হিসেবে যুক্ত করা হয়েছে!`
+          : `«${book.title}» থেকে জনপ্রিয় ট্যাগ মুছে ফেলা হয়েছে।`
       );
     } catch (err) {
       fail(err, 'জনপ্রিয় বই আপডেট করা যায়নি');
     } finally {
       setPopularBusyId('');
+    }
+  };
+
+  const handleToggleShowcaseBook = async (book: Book) => {
+    setShowcaseBusyId(book.id);
+    try {
+      const nextShowcaseIds = computeNextShowcaseIds(
+        mergedCatalog,
+        settings.popularBookIds,
+        settings.showcaseBookIds,
+        book.id
+      );
+      const nextSettings: SiteSettings = {
+        ...settings,
+        showcaseBookIds: nextShowcaseIds,
+        assetVersion: (settings.assetVersion || 1) + 1,
+        updatedAt: Date.now(),
+      };
+      await setDoc(
+        doc(db, 'site_settings', 'main'),
+        sanitizeSiteSettingsForFirestore(nextSettings),
+        { merge: true }
+      );
+      invalidateCache('doc_site_settings_main');
+      setSettingsForm(nextSettings);
+      onSettingsUpdated(nextSettings);
+      const nowSelected = nextShowcaseIds.includes(book.id);
+      notify(
+        nowSelected
+          ? `«${book.title}» হোমপেজ «নির্বাচিত সংস্করণ»-এ যুক্ত হয়েছে!`
+          : `«${book.title}» হোমপেজ «নির্বাচিত সংস্করণ» থেকে সরানো হয়েছে।`
+      );
+    } catch (err) {
+      fail(err, 'নির্বাচিত সংস্করণ আপডেট করা যায়নি');
+    } finally {
+      setShowcaseBusyId('');
     }
   };
 
@@ -842,8 +902,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         assetVersion: (settings.assetVersion || 1) + 1,
         updatedAt: Date.now(),
       };
-      await setDoc(doc(db, 'site_settings', 'main'), nextSettings, { merge: true });
+      await setDoc(
+        doc(db, 'site_settings', 'main'),
+        sanitizeSiteSettingsForFirestore(nextSettings),
+        { merge: true }
+      );
       invalidateCache('doc_site_settings_main');
+      setSettingsForm(nextSettings);
       onSettingsUpdated(nextSettings);
       notify(
         exists
@@ -1164,6 +1229,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </button>
             </div>
           </form>
+
+          <FounderLinksManager
+            links={founderLinks}
+            onRefreshAll={onRefreshAll}
+          />
         </div>
       )}
 
@@ -1453,9 +1523,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           founderProfile={founderProfile}
           founderLinks={founderLinks}
           onTogglePopularBook={handleTogglePopularBook}
+          onToggleShowcaseBook={handleToggleShowcaseBook}
           onToggleHeroStory={handleToggleHeroStory}
           onRefreshAll={onRefreshAll}
           popularBusyId={popularBusyId}
+          showcaseBusyId={showcaseBusyId}
         />
       )}
 
@@ -1665,6 +1737,63 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </form>
 
+          {/* Live Homepage Hero "নির্বাচিত সংস্করণ" Curation Strip */}
+          {(() => {
+            const activeShowcase = getShowcaseBooks(
+              mergedCatalog,
+              settings.popularBookIds,
+              settings.showcaseBookIds,
+              3
+            );
+            return (
+              <div className="surface-3d rounded-3xl border border-[var(--dp-accent)]/45 bg-[var(--dp-surface)] p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)]">
+                      হোমপেজ হিরো ৩ডি শোকেস
+                    </div>
+                    <h4 className="font-serif-bn font-bold text-base text-[var(--dp-heading)]">
+                      নির্বাচিত সংস্করণ ({activeShowcase.length}টি বই প্রদর্শিত হচ্ছে)
+                    </h4>
+                  </div>
+                  <span className="text-[11px] text-[var(--dp-muted)]">
+                    নিচের তালিকা থেকে «নির্বাচিত» বাটনে ক্লিক করে যোগ বা বাদ দিন
+                  </span>
+                </div>
+                {activeShowcase.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {activeShowcase.map((sb) => (
+                      <div
+                        key={`sc-${sb.id}`}
+                        className="p-2.5 rounded-2xl border border-[var(--dp-accent)]/45 bg-[var(--dp-bg)] flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={resolveBookCover(sb)}
+                            alt={sb.title}
+                            className="w-9 h-12 rounded-md object-cover shrink-0 shadow"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-xs truncate">{sb.title}</div>
+                            <div className="text-[10px] text-[var(--dp-muted)] truncate">{sb.author}</div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={showcaseBusyId === sb.id}
+                          onClick={() => handleToggleShowcaseBook(sb)}
+                          className="px-2 py-1 rounded-lg bg-red-500/12 text-red-600 text-[10px] font-bold hover:bg-red-500/20 cursor-pointer shrink-0"
+                        >
+                          সরান
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="surface-3d rounded-3xl border border-[var(--dp-border)] bg-[var(--dp-surface)] p-5 space-y-3">
             <div className="font-serif-bn font-bold text-base text-[var(--dp-heading)] border-b border-[var(--dp-border)] pb-2">
               প্রকাশিত সকল বই ({mergedCatalog.length}টি)
@@ -1672,12 +1801,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1 scrollbar-thin">
               {mergedCatalog.map((b) => {
                 const isPop = isBookPopular(b, settings.popularBookIds);
+                const isShowcase = isBookInShowcase(b, settings.showcaseBookIds);
                 const isSupabase = b.id.startsWith('sb_');
                 return (
                   <div
                     key={b.id}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
-                      isPop
+                    className={`p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+                      isPop || isShowcase
                         ? 'border-amber-500 bg-amber-500/8'
                         : 'border-[var(--dp-border)] bg-[var(--dp-bg)]'
                     }`}
@@ -1696,7 +1826,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={showcaseBusyId === b.id}
+                        onClick={() => handleToggleShowcaseBook(b)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
+                          isShowcase
+                            ? 'bg-[#101a36] text-[#f0c775] border border-[#c79538]'
+                            : 'border border-[var(--dp-border)] text-[var(--dp-muted)] hover:border-[var(--dp-navy)]'
+                        }`}
+                        title="হোমপেজ নির্বাচিত সংস্করণ টগল"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{isShowcase ? 'নির্বাচিত ✓' : 'নির্বাচিত'}</span>
+                      </button>
                       <button
                         type="button"
                         disabled={popularBusyId === b.id}
@@ -2800,8 +2944,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* TAB 10: LAZY-LOADED ORDERS */}
       {tab === 'orders' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-lg">বইয়ের অর্ডারসমূহ (Lazy Load)</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-lg">বই ও ই-বুক অর্ডারসমূহ</h3>
+              <p className="text-xs text-[var(--dp-muted)]">
+                ই-বুক অর্ডার «কনফার্ম» করলে ক্রেতার প্রোফাইলের «আমার ডাউনলোড» সেকশনে ডাউনলোড ও পড়ার বাটন স্বয়ংক্রিয়ভাবে চালু হবে।
+              </p>
+            </div>
             <button
               type="button"
               onClick={loadOrdersLazy}
@@ -2818,58 +2967,143 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              {orders.map((ord) => (
-                <div
-                  key={ord.id}
-                  className="p-4 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-sm">
-                        {ord.customerName} ({ord.phone})
+              {orders.map((ord) => {
+                const hasEbook = ord.items.some((it) => it.format === 'ebook');
+                const isEbookOnly = ord.items.length > 0 && ord.items.every((it) => it.format === 'ebook');
+                return (
+                  <div
+                    key={ord.id}
+                    className="p-4 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm">
+                            {ord.customerName} ({ord.phone})
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              isEbookOnly
+                                ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                                : hasEbook
+                                ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                            }`}
+                          >
+                            {isEbookOnly
+                              ? 'ই-বুক (ডিজিটাল)'
+                              : hasEbook
+                              ? 'হার্ডকভার + ই-বুক'
+                              : 'হার্ডকভার (ক্যাশ অন ডেলিভারি)'}
+                          </span>
+                        </div>
+                        <div className="text-xs text-[var(--dp-muted)]">
+                          {isEbookOnly
+                            ? 'ডিজিটাল ডেলিভারি (প্রোফাইলে আনলক হবে)'
+                            : `${ord.address} • ${ord.zone === 'dhaka' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে'}`}
+                        </div>
+                        {ord.note && (
+                          <div className="text-xs font-medium text-[var(--dp-heading)]">
+                            {ord.note}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-xs text-[var(--dp-muted)]">
-                        {ord.address} • {ord.zone === 'dhaka' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে'}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ord.status === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await updateDoc(doc(db, 'orders', ord.id), {
+                                  status: 'confirmed',
+                                  updatedAt: Date.now(),
+                                });
+                                setOrders((prev) =>
+                                  prev.map((o) =>
+                                    o.id === ord.id ? { ...o, status: 'confirmed' } : o
+                                  )
+                                );
+                                notify(
+                                  hasEbook
+                                    ? 'অর্ডার কনফার্ম হয়েছে! ক্রেতার প্রোফাইলে ই-বুক ডাউনলোড আনলক হয়েছে।'
+                                    : 'অর্ডার কনফার্ম করা হয়েছে!'
+                                );
+                              } catch (err) {
+                                fail(err, 'অর্ডার কনফার্ম করা যায়নি');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {hasEbook ? 'কনফার্ম (ই-বুক আনলক)' : 'কনফার্ম করুন'}
+                          </button>
+                        )}
+                        <select
+                          value={ord.status}
+                          onChange={async (e) => {
+                            const status = e.target.value as OrderItem['status'];
+                            setBusy(true);
+                            try {
+                              await updateDoc(doc(db, 'orders', ord.id), {
+                                status,
+                                updatedAt: Date.now(),
+                              });
+                              setOrders((prev) =>
+                                prev.map((o) => (o.id === ord.id ? { ...o, status } : o))
+                              );
+                              notify('অর্ডারের স্ট্যাটাস আপডেট হয়েছে!');
+                            } catch (err) {
+                              fail(err, 'স্ট্যাটাস আপডেট করা যায়নি');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg border border-[var(--dp-border)] bg-[var(--dp-bg)] text-xs font-bold"
+                        >
+                          <option value="pending">অপেক্ষমাণ (pending)</option>
+                          <option value="confirmed">কনফার্মড (confirmed)</option>
+                          <option value="shipped">পাঠানো হয়েছে (shipped)</option>
+                          <option value="delivered">ডেলিভারড (delivered)</option>
+                          <option value="cancelled">বাতিল (cancelled)</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await deleteDoc(doc(db, 'orders', ord.id));
+                              setOrders((prev) => prev.filter((o) => o.id !== ord.id));
+                              notify('অর্ডার মুছে ফেলা হয়েছে।');
+                            } catch (err) {
+                              fail(err, 'অর্ডার মুছে ফেলা যায়নি');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"
+                          title="অর্ডার ডিলিট করুন"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={ord.status}
-                        onChange={async (e) => {
-                          const status = e.target.value as OrderItem['status'];
-                          await updateDoc(doc(db, 'orders', ord.id), { status });
-                          setOrders((prev) =>
-                            prev.map((o) => (o.id === ord.id ? { ...o, status } : o))
-                          );
-                        }}
-                        className="px-3 py-1.5 rounded-lg border border-[var(--dp-border)] bg-[var(--dp-bg)] text-xs font-bold"
-                      >
-                        <option value="pending">pending</option>
-                        <option value="confirmed">confirmed</option>
-                        <option value="shipped">shipped</option>
-                        <option value="delivered">delivered</option>
-                        <option value="cancelled">cancelled</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await deleteDoc(doc(db, 'orders', ord.id));
-                          setOrders((prev) => prev.filter((o) => o.id !== ord.id));
-                          notify('অর্ডার মুছে ফেলা হয়েছে।');
-                        }}
-                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"
-                        title="অর্ডার ডিলিট করুন"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    <div className="text-xs bg-[var(--dp-surface-alt)] p-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {ord.items
+                          .map(
+                            (it) =>
+                              `${it.title}${it.format === 'ebook' ? ' [ই-বুক]' : ''} × ${it.qty}`
+                          )
+                          .join(', ')}
+                      </span>
+                      <strong>মোট: ৳{ord.total}</strong>
                     </div>
                   </div>
-                  <div className="text-xs bg-[var(--dp-surface-alt)] p-2.5 rounded-xl">
-                    {ord.items.map((it) => `${it.title} × ${it.qty}`).join(', ')} —{' '}
-                    <strong>মোট: ৳{ord.total}</strong>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

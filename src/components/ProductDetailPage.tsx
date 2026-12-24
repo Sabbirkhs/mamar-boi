@@ -5,6 +5,7 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  Download,
   ExternalLink,
   FileText,
   Heart,
@@ -32,7 +33,7 @@ import {
   serverTimestamp,
   where,
 } from 'firebase/firestore';
-import { Book, CommentItem, PdfItem, SiteSettings, Story } from '../types/dhushor';
+import { Book, CommentItem, OrderItem, PdfItem, SiteSettings, Story } from '../types/dhushor';
 import { db, User } from '../lib/firebase';
 import {
   getReadingDiary,
@@ -45,11 +46,14 @@ import { resolveBookCover } from '../lib/autoCover';
 import { Icon3D, VerifiedAuthor } from './Icon3D';
 import {
   buildSingleBookWhatsappUrl,
+  classifyBookCta,
   computeDiscountPercent,
   findMatchingPdf,
   findRelatedBooks,
   findRelatedStories,
   getBookFormatOptions,
+  hasConfirmedEbookAccess,
+  resolveBookDownloadUrl,
 } from '../lib/ecommerce';
 import { getBookSpecificReviews } from '../lib/reviews';
 import { recordContentShare, shareContentItem } from '../lib/engagement';
@@ -78,7 +82,13 @@ interface ProductDetailPageProps {
   user: User | null;
   onBack: () => void;
   onSelectBook: (book: Book) => void;
-  onAddToCart: (book: Book, qty: number, openCartDrawer: boolean) => void;
+  onAddToCart: (
+    book: Book,
+    qty: number,
+    openCartDrawer: boolean,
+    format?: 'hardcover' | 'ebook',
+    downloadUrl?: string
+  ) => void;
   onOpenCart: () => void;
   onOpenPdf: (pdf: PdfItem) => void;
   onOpenStory: (story: Story) => void;
@@ -124,11 +134,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const [diaryNote, setDiaryNote] = useState('');
   const [diarySaved, setDiarySaved] = useState(false);
 
-  // Firestore Book Reviews
+  // Firestore Book Reviews & User E-book Ownership Check
   const [reviews, setReviews] = useState<CommentItem[]>([]);
   const [reviewText, setReviewText] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewNotice, setReviewNotice] = useState('');
+  const [userOrders, setUserOrders] = useState<OrderItem[]>([]);
 
   const matchingPdf = useMemo(() => findMatchingPdf(book, pdfs), [book, pdfs]);
   const relatedStories = useMemo(() => findRelatedStories(book, stories), [book, stories]);
@@ -196,6 +207,26 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     };
   }, [book.id]);
 
+  useEffect(() => {
+    let active = true;
+    if (!user?.uid) {
+      setUserOrders([]);
+      return;
+    }
+    const q = query(collection(db, 'orders'), where('userUid', '==', user.uid), limit(30));
+    getDocs(q)
+      .then((snap) => {
+        if (!active) return;
+        setUserOrders(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<OrderItem, 'id'>) })));
+      })
+      .catch(() => {
+        if (active) setUserOrders([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.uid]);
+
   const gdoc = parseGoogleDocLinks(book.googleDocUrl);
   const coverUrl = resolveBookCover(book);
   const discountPct = computeDiscountPercent(book.price, book.originalPrice);
@@ -246,8 +277,56 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     }
   };
 
-  const handleAdd = (openCartDrawer: boolean) => {
-    onAddToCart(book, qty, openCartDrawer);
+  const activeFormatObj =
+    formatOptions.find((o) => o.id === selectedFormat) || formatOptions[0];
+  const isOwnedEbook = useMemo(
+    () => hasConfirmedEbookAccess(userOrders, book.id, allBooks, rawBook ? [rawBook] : []),
+    [userOrders, book.id, allBooks, rawBook]
+  );
+  const ctaMode = classifyBookCta({
+    book,
+    rawBook,
+    selectedFormat,
+    formatPrice: activeFormatObj?.price ?? book.price,
+    isOwnedEbook,
+  });
+  const directDownloadUrl = resolveBookDownloadUrl(book, matchingPdf);
+
+  const handleDownloadBook = () => {
+    if (directDownloadUrl) {
+      const target = directDownloadUrl.startsWith('/')
+        ? directDownloadUrl
+        : `/api/pdf-proxy?url=${encodeURIComponent(directDownloadUrl)}`;
+      const a = document.createElement('a');
+      a.href = target;
+      a.download = `${book.title}.pdf`;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.click();
+      return;
+    }
+    if (matchingPdf) {
+      onOpenPdf(matchingPdf);
+      return;
+    }
+    const fallbackText = `${book.title}\nলেখক: ${book.author}\n\n${book.description || 'মামার বই ডিজিটাল প্রকাশনা।'}`;
+    const blob = new Blob([fallbackText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${book.title}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleAdd = (openCartDrawer: boolean, fmt: 'hardcover' | 'ebook' = selectedFormat) => {
+    onAddToCart(
+      book,
+      fmt === 'ebook' ? 1 : qty,
+      openCartDrawer,
+      fmt,
+      fmt === 'ebook' ? directDownloadUrl || undefined : undefined
+    );
     if (!openCartDrawer) {
       setAddedBanner(true);
       window.setTimeout(() => setAddedBanner(false), 3800);
@@ -472,8 +551,16 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)]">
             <span>{book.category || 'সাহিত্য প্রকাশনা'}</span>
             <span aria-hidden="true">·</span>
-            <span className={book.stock ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}>
-              {book.stock ? 'স্টকে আছে (দ্রুত ডেলিভারি)' : 'বর্তমানে স্টক শেষ'}
+            <span className={ctaMode !== 'hardcover' || book.stock ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}>
+              {ctaMode === 'free'
+                ? 'ফ্রি ডিজিটাল বই (তাৎক্ষণিক পাঠ ও ডাউনলোড)'
+                : ctaMode === 'owned'
+                ? 'আনলক করা আছে (ডাউনলোড প্রস্তুত)'
+                : ctaMode === 'paid_ebook'
+                ? 'ডিজিটাল ই-বুক (কনফার্ম হলেই ডাউনলোড)'
+                : book.stock
+                ? 'স্টকে আছে (ক্যাশ অন ডেলিভারি)'
+                : 'বর্তমানে স্টক শেষ'}
             </span>
             {book.pages ? (
               <>
@@ -571,8 +658,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               </div>
             </div>
 
-            {/* Quantity & Primary E-Commerce Order CTAs */}
-            {selectedFormat === 'hardcover' ? (
+            {/* Quantity & Primary E-Commerce / E-book / Free CTAs */}
+            {ctaMode === 'hardcover' ? (
               <div className="space-y-3 pt-1">
                 <div className="flex flex-wrap items-center gap-3">
                   {/* Quantity Stepper */}
@@ -596,11 +683,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     </button>
                   </div>
 
-                  {/* Primary Buy Now CTA */}
+                  {/* Primary Hardcover Order CTA (Cash on Delivery) */}
                   <button
                     type="button"
                     disabled={!book.stock}
-                    onClick={() => handleAdd(true)}
+                    onClick={() => handleAdd(true, 'hardcover')}
                     className="btn-3d-gold flex-1 min-w-[170px] h-11 px-5 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-45 cursor-pointer whitespace-nowrap"
                   >
                     <ShoppingCart className="w-4 h-4" />
@@ -611,13 +698,17 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   <button
                     type="button"
                     disabled={!book.stock}
-                    onClick={() => handleAdd(false)}
+                    onClick={() => handleAdd(false, 'hardcover')}
                     className="btn-3d h-11 px-5 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] font-bold text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
                     <span>ঝুড়িতে যোগ</span>
                   </button>
                 </div>
+
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  ক্যাশ অন ডেলিভারি সুবিধা · বই হাতে পেয়ে মূল্য পরিশোধ করুন
+                </p>
 
                 {addedBanner && (
                   <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
@@ -670,6 +761,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         qty,
                         deliveryFee: activeDeliveryFee,
                         zone,
+                        format: 'hardcover',
                       })}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -681,35 +773,75 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="flex flex-wrap gap-2.5 pt-1">
-                {book.price <= 0 || matchingPdf ? (
+            ) : ctaMode === 'paid_ebook' ? (
+              <div className="space-y-3 pt-1">
+                <div className="flex flex-wrap gap-2.5">
                   <button
                     type="button"
-                    onClick={() => matchingPdf ? onOpenPdf(matchingPdf) : openSampleReaderTab()}
-                    className="btn-3d-gold flex-1 min-w-[180px] h-11 px-5 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <FileText className="w-4 h-4" />
-                    <span>ফ্রি ডাউনলোড ও অনলাইনে পড়ুন</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleAdd(true)}
+                    onClick={() => handleAdd(true, 'ebook')}
                     className="btn-3d-gold flex-1 min-w-[180px] h-11 px-5 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <ShoppingCart className="w-4 h-4" />
-                    <span>ই-বুকটি কিনুন</span>
+                    <span>ই-বুকটি কিনুন (৳ {book.price})</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={openSampleReaderTab}
+                    className="btn-3d h-11 px-5 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4 text-[var(--dp-accent)]" />
+                    <span>অনলাইনে প্রিভিউ পড়ুন</span>
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--dp-muted)]">
+                  <span>অ্যাডমিন কনফার্ম করলেই আপনার প্রোফাইলের «আমার ডাউনলোড»-এ ডাউনলোড চালু হবে।</span>
+                  {whatsappNumber && (
+                    <a
+                      href={buildSingleBookWhatsappUrl({
+                        whatsapp: whatsappNumber,
+                        bookTitle: book.title,
+                        unitPrice: book.price,
+                        qty: 1,
+                        deliveryFee: 0,
+                        zone,
+                        format: 'ebook',
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp-এ কিনুন</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5 pt-1">
+                {ctaMode === 'owned' && (
+                  <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>আপনার অর্ডার কনফার্ম হয়েছে — এখনই ডাউনলোড বা অনলাইনে পড়ুন!</span>
+                  </div>
                 )}
-                <button
-                  type="button"
-                  onClick={openSampleReaderTab}
-                  className="btn-3d h-11 px-5 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <BookOpen className="w-4 h-4 text-[var(--dp-accent)]" />
-                  <span>অনলাইন রিডার স্টুডিও খুলুন</span>
-                </button>
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDownloadBook}
+                    className="btn-3d-gold flex-1 min-w-[160px] h-11 px-5 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>ডাউনলোড করুন</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (matchingPdf ? onOpenPdf(matchingPdf) : openSampleReaderTab())}
+                    className="btn-3d flex-1 min-w-[160px] h-11 px-5 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4 text-[var(--dp-accent)]" />
+                    <span>অনলাইনে পড়ুন</span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1263,30 +1395,53 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         <div className="min-w-0">
           <div className="text-[11px] text-[var(--dp-muted)] truncate">{book.title}</div>
           <div className="font-serif-bn font-bold text-base text-[var(--dp-heading)] tabular-nums leading-tight">
-            {selectedFormat === 'hardcover' && book.price > 0
+            {ctaMode === 'hardcover'
               ? `৳ ${book.price * qty}${qty > 1 ? ` (${qty}টি)` : ''}`
-              : 'ডিজিটাল পাঠ · ফ্রি'}
+              : ctaMode === 'paid_ebook'
+              ? `ই-বুক · ৳ ${book.price}`
+              : ctaMode === 'owned'
+              ? 'আনলকড ই-বুক'
+              : 'ফ্রি · ডাউনলোড ও পাঠ'}
           </div>
         </div>
-        {selectedFormat === 'hardcover' ? (
+        {ctaMode === 'hardcover' ? (
           <button
             type="button"
             disabled={!book.stock}
-            onClick={() => handleAdd(true)}
+            onClick={() => handleAdd(true, 'hardcover')}
             className="btn-3d-gold px-5 py-2.5 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer shrink-0 whitespace-nowrap"
           >
             <ShoppingCart className="w-3.5 h-3.5" />
             <span>{book.stock ? 'এখনই অর্ডার করুন' : 'স্টক শেষ'}</span>
           </button>
-        ) : (
+        ) : ctaMode === 'paid_ebook' ? (
           <button
             type="button"
-            onClick={() => (matchingPdf ? onOpenPdf(matchingPdf) : openSampleReaderTab())}
+            onClick={() => handleAdd(true, 'ebook')}
             className="btn-3d-gold px-5 py-2.5 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{matchingPdf ? 'PDF পড়ুন' : 'রিডার স্টুডিও'}</span>
+            <ShoppingCart className="w-3.5 h-3.5" />
+            <span>ই-বুকটি কিনুন</span>
           </button>
+        ) : (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadBook}
+              className="btn-3d-gold px-3.5 py-2.5 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>ডাউনলোড</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => (matchingPdf ? onOpenPdf(matchingPdf) : openSampleReaderTab())}
+              className="btn-3d px-3.5 py-2.5 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+              <span>পড়ুন</span>
+            </button>
+          </div>
         )}
       </div>
     </div>

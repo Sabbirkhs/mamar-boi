@@ -17,6 +17,9 @@
         "outsideDeliveryCharge": { "type": "number" },
         "whatsappNumber": { "type": "string", "maxLength": 32 },
         "assetVersion": { "type": "number" },
+        "popularBookIds": { "type": "array", "items": { "type": "string" } },
+        "showcaseBookIds": { "type": "array", "items": { "type": "string" } },
+        "heroStoryIds": { "type": "array", "items": { "type": "string" } },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["authorName", "authorVerified", "dhakaDeliveryCharge", "outsideDeliveryCharge", "assetVersion", "updatedAt"]

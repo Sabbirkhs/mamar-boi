@@ -11,7 +11,10 @@ service cloud.firestore {
     function existing() { return resource.data; }
     function isSignedIn() { return request.auth != null; }
     function isVerified() {
-      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.email == 'sabibirahmed9@gmail.com');
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'sabibirahmed9@gmail.com')
+      );
     }
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
@@ -21,7 +24,7 @@ service cloud.firestore {
     }
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == 'sabibirahmed9@gmail.com' ||
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'sabibirahmed9@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -54,7 +57,7 @@ service cloud.firestore {
           'authorPhotoUrl', 'authorAvatarUrl', 'heroBannerUrl', 'heroTitle', 'heroSubtitle',
           'socialLinks', 'facebookUrl', 'youtubeUrl', 'email',
           'dhakaDeliveryCharge', 'outsideDeliveryCharge', 'dhakaDeliveryFee', 'outsideDhakaDeliveryFee',
-          'whatsappNumber', 'assetVersion', 'popularBookIds', 'heroStoryIds', 'updatedAt'
+          'whatsappNumber', 'assetVersion', 'popularBookIds', 'showcaseBookIds', 'heroStoryIds', 'updatedAt'
         ])
         && isStr(data.authorName, 1, 120)
         && isOptStr(data, 'authorTitle', 200)
@@ -81,6 +84,11 @@ service cloud.firestore {
           && data.popularBookIds.size() <= 100
           && (data.popularBookIds.size() == 0 || data.popularBookIds[0] is string)
         ))
+        && (!('showcaseBookIds' in data) || (
+          data.showcaseBookIds is list
+          && data.showcaseBookIds.size() <= 20
+          && (data.showcaseBookIds.size() == 0 || data.showcaseBookIds[0] is string)
+        ))
         && (!('heroStoryIds' in data) || (
           data.heroStoryIds is list
           && data.heroStoryIds.size() <= 20
@@ -98,30 +106,42 @@ service cloud.firestore {
 
     // Stories & World Religions
     function isValidStory(data) {
-      return data.keys().hasAll(['title', 'author', 'category', 'content', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'author', 'category', 'religion', 'isVerifiedNote', 'content', 'summary', 'coverUrl', 'googleDocUrl', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['title', 'author', 'category', 'content', 'featured', 'createdAt'])
+        && data.keys().hasOnly([
+          'title', 'author', 'category', 'kind', 'religion', 'religionName', 'scriptureRef',
+          'isVerifiedNote', 'content', 'summary', 'excerpt', 'coverUrl', 'googleDocUrl',
+          'featured', 'likes', 'likesCount', 'createdAt', 'updatedAt'
+        ])
         && isStr(data.title, 1, 240)
         && isStr(data.author, 1, 120)
         && isStr(data.category, 1, 64)
+        && isOptStr(data, 'kind', 32)
         && isOptStr(data, 'religion', 64)
+        && isOptStr(data, 'religionName', 64)
+        && isOptStr(data, 'scriptureRef', 240)
         && (!('isVerifiedNote' in data) || data.isVerifiedNote is bool)
         && isStr(data.content, 1, 150000)
         && isOptStr(data, 'summary', 1000)
+        && isOptStr(data, 'excerpt', 1000)
         && isOptStr(data, 'coverUrl', 500000)
         && isOptStr(data, 'googleDocUrl', 2048)
         && data.featured is bool
-        && data.likesCount is number && data.likesCount >= 0
-        && data.createdAt is timestamp
-        && data.updatedAt == request.time;
+        && isOptNum(data, 'likes')
+        && isOptNum(data, 'likesCount')
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /stories/{storyId} {
       allow get: if isValidId(storyId);
       allow list: if true;
-      allow create: if isValidId(storyId) && isAdmin() && isValidStory(incoming()) && incoming().createdAt == request.time;
-      allow update: if isValidId(storyId) && isValidStory(incoming()) && incoming().createdAt == existing().createdAt && (
-        isAdmin() ||
-        (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+      allow create: if isValidId(storyId) && isAdmin() && isValidStory(incoming());
+      allow update: if isValidId(storyId) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['featured', 'updatedAt'])) ||
+        (isValidStory(incoming()) && incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+        ))
       );
       allow delete: if isValidId(storyId) && isAdmin();
     }
@@ -158,51 +178,67 @@ service cloud.firestore {
       allow get: if isValidId(bookId);
       allow list: if true;
       allow create: if isValidId(bookId) && isAdmin() && isValidBook(incoming());
-      allow update: if isValidId(bookId) && isValidBook(incoming()) && incoming().createdAt == existing().createdAt && (
-        isAdmin() ||
-        (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+      allow update: if isValidId(bookId) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['featured', 'updatedAt'])) ||
+        (isValidBook(incoming()) && incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+        ))
       );
       allow delete: if isValidId(bookId) && isAdmin();
     }
 
     // PDFs catalog
     function isValidPdfItem(data) {
-      return data.keys().hasAll(['title', 'author', 'category', 'isPremium', 'price', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'author', 'category', 'description', 'coverUrl', 'isPremium', 'price', 'publicUrl', 'previewUrl', 'fileSizeMb', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['title', 'author', 'category', 'featured', 'createdAt'])
+        && data.keys().hasOnly([
+          'title', 'author', 'category', 'description', 'coverUrl', 'isPremium', 'accessType',
+          'price', 'pages', 'fileUrl', 'publicUrl', 'previewUrl', 'fileSizeMb',
+          'allowDownload', 'featured', 'likesCount', 'createdAt', 'updatedAt'
+        ])
         && isStr(data.title, 1, 240)
         && isStr(data.author, 1, 120)
         && isStr(data.category, 1, 64)
         && isOptStr(data, 'description', 4000)
         && isOptStr(data, 'coverUrl', 500000)
-        && data.isPremium is bool
-        && data.price is number && data.price >= 0
+        && (!('isPremium' in data) || data.isPremium is bool)
+        && (!('accessType' in data) || data.accessType in ['free', 'premium'])
+        && isOptNum(data, 'price')
+        && isOptNum(data, 'pages')
+        && isOptStr(data, 'fileUrl', 2048)
         && isOptStr(data, 'publicUrl', 2048)
         && isOptStr(data, 'previewUrl', 2048)
         && isOptStr(data, 'fileSizeMb', 32)
+        && (!('allowDownload' in data) || data.allowDownload is bool)
         && data.featured is bool
-        && data.likesCount is number && data.likesCount >= 0
-        && data.createdAt is timestamp
-        && data.updatedAt == request.time;
+        && isOptNum(data, 'likesCount')
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /pdfs/{pdfId} {
       allow get: if isValidId(pdfId);
       allow list: if true;
-      allow create: if isValidId(pdfId) && isAdmin() && isValidPdfItem(incoming()) && incoming().createdAt == request.time;
-      allow update: if isValidId(pdfId) && isValidPdfItem(incoming()) && incoming().createdAt == existing().createdAt && (
-        isAdmin() ||
-        (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+      allow create: if isValidId(pdfId) && isAdmin() && isValidPdfItem(incoming());
+      allow update: if isValidId(pdfId) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['featured', 'updatedAt'])) ||
+        (isValidPdfItem(incoming()) && incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
+        ))
       );
       allow delete: if isValidId(pdfId) && isAdmin();
     }
 
     // Premium PDF Secrets (Admin-Only)
     function isValidPdfSecret(data) {
-      return data.keys().hasAll(['pdfId', 'realUrl', 'updatedAt'])
-        && data.keys().hasOnly(['pdfId', 'realUrl', 'updatedAt'])
+      return data.keys().hasAll(['pdfId', 'updatedAt'])
+        && data.keys().hasOnly(['pdfId', 'realUrl', 'encryptedUrl', 'iv', 'updatedAt'])
         && isValidId(data.pdfId)
-        && isStr(data.realUrl, 1, 2048)
-        && data.updatedAt == request.time;
+        && isOptStr(data, 'realUrl', 2048)
+        && isOptStr(data, 'encryptedUrl', 8192)
+        && isOptStr(data, 'iv', 128)
+        && (data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /pdf_secrets/{pdfId} {
@@ -214,25 +250,30 @@ service cloud.firestore {
 
     // Premium PDF Purchase Codes (SHA-256 keyed, AES-GCM encrypted)
     function isValidPdfCode(data) {
-      return data.keys().hasAll(['pdfId', 'codeHash', 'encryptedUrl', 'iv', 'active', 'maxUses', 'usedCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['pdfId', 'codeHash', 'encryptedUrl', 'iv', 'active', 'maxUses', 'usedCount', 'note', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['pdfId', 'active', 'maxUses', 'usedCount', 'createdAt'])
+        && data.keys().hasOnly([
+          'pdfId', 'pdfTitle', 'label', 'codeHash', 'encryptedUrl', 'iv',
+          'active', 'maxUses', 'usedCount', 'note', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.pdfId)
-        && isValidHashId(data.codeHash)
-        && isStr(data.encryptedUrl, 1, 8192)
-        && isStr(data.iv, 1, 128)
+        && isOptStr(data, 'pdfTitle', 240)
+        && isOptStr(data, 'label', 160)
+        && (!('codeHash' in data) || isValidHashId(data.codeHash))
+        && isOptStr(data, 'encryptedUrl', 8192)
+        && isOptStr(data, 'iv', 128)
         && data.active is bool
         && data.maxUses is number && data.maxUses >= 1 && data.maxUses <= 10000
         && data.usedCount is number && data.usedCount >= 0
         && isOptStr(data, 'note', 300)
-        && data.createdAt is timestamp
-        && data.updatedAt == request.time;
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /pdf_codes/{codeHash} {
       allow get: if isValidHashId(codeHash);
       allow list: if isAdmin();
-      allow create: if isValidHashId(codeHash) && isAdmin() && isValidPdfCode(incoming()) && incoming().codeHash == codeHash && incoming().createdAt == request.time;
-      allow update: if isValidHashId(codeHash) && isValidPdfCode(incoming()) && incoming().codeHash == existing().codeHash && incoming().createdAt == existing().createdAt && (
+      allow create: if isValidHashId(codeHash) && isAdmin() && isValidPdfCode(incoming());
+      allow update: if isValidHashId(codeHash) && isValidPdfCode(incoming()) && incoming().createdAt == existing().createdAt && (
         isAdmin() ||
         (isVerified()
           && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
@@ -245,13 +286,15 @@ service cloud.firestore {
 
     // PDF Code Redemption Logs
     function isValidPdfCodeLog(data) {
-      return data.keys().hasAll(['pdfId', 'codeHash', 'userUid', 'status', 'createdAt'])
-        && data.keys().hasOnly(['pdfId', 'codeHash', 'userUid', 'status', 'createdAt'])
+      return data.keys().hasAll(['pdfId', 'codeHash', 'userUid'])
+        && data.keys().hasOnly(['pdfId', 'codeHash', 'userUid', 'userEmail', 'status', 'redeemedAt', 'createdAt'])
         && isValidId(data.pdfId)
         && isValidHashId(data.codeHash)
         && isStr(data.userUid, 1, 128)
-        && data.status in ['unlocked', 'failed']
-        && data.createdAt == request.time;
+        && isOptStr(data, 'userEmail', 160)
+        && (!('status' in data) || data.status in ['unlocked', 'failed'])
+        && isOptNum(data, 'redeemedAt')
+        && (!('createdAt' in data) || data.createdAt is number || data.createdAt == request.time);
     }
 
     match /pdf_code_logs/{logId} {
@@ -263,7 +306,7 @@ service cloud.firestore {
 
     // External Blogs
     function isValidBlog(data) {
-      return data.keys().hasAll(['title', 'sourceUrl', 'featured', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['title', 'sourceUrl', 'featured', 'createdAt'])
         && data.keys().hasOnly(['title', 'sourceUrl', 'siteName', 'author', 'excerpt', 'content', 'coverUrl', 'category', 'featured', 'createdAt', 'updatedAt'])
         && isStr(data.title, 1, 240)
         && isStr(data.sourceUrl, 1, 2048)
@@ -274,36 +317,36 @@ service cloud.firestore {
         && isOptStr(data, 'coverUrl', 500000)
         && isOptStr(data, 'category', 64)
         && data.featured is bool
-        && data.createdAt is timestamp
-        && data.updatedAt == request.time;
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /blogs/{blogId} {
       allow get: if isValidId(blogId);
       allow list: if true;
-      allow create: if isValidId(blogId) && isAdmin() && isValidBlog(incoming()) && incoming().createdAt == request.time;
+      allow create: if isValidId(blogId) && isAdmin() && isValidBlog(incoming());
       allow update: if isValidId(blogId) && isAdmin() && isValidBlog(incoming()) && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(blogId) && isAdmin();
     }
 
     // Quotes
     function isValidQuote(data) {
-      return data.keys().hasAll(['text', 'author', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['text', 'author', 'featured', 'createdAt'])
         && data.keys().hasOnly(['text', 'author', 'source', 'themeColor', 'featured', 'likesCount', 'createdAt', 'updatedAt'])
         && isStr(data.text, 1, 2000)
         && isStr(data.author, 1, 120)
         && isOptStr(data, 'source', 200)
         && isOptStr(data, 'themeColor', 32)
         && data.featured is bool
-        && data.likesCount is number && data.likesCount >= 0
-        && data.createdAt is timestamp
-        && data.updatedAt == request.time;
+        && isOptNum(data, 'likesCount')
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /quotes/{quoteId} {
       allow get: if isValidId(quoteId);
       allow list: if true;
-      allow create: if isValidId(quoteId) && isAdmin() && isValidQuote(incoming()) && incoming().createdAt == request.time;
+      allow create: if isValidId(quoteId) && isAdmin() && isValidQuote(incoming());
       allow update: if isValidId(quoteId) && isValidQuote(incoming()) && incoming().createdAt == existing().createdAt && (
         isAdmin() ||
         (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && incoming().likesCount == existing().likesCount + 1)
@@ -313,29 +356,30 @@ service cloud.firestore {
 
     // Posters
     function isValidPoster(data) {
-      return data.keys().hasAll(['title', 'imageUrl', 'featured', 'sortOrder', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'subtitle', 'imageUrl', 'linkUrl', 'featured', 'sortOrder', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['title', 'imageUrl', 'featured', 'createdAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'caption', 'imageUrl', 'linkUrl', 'featured', 'sortOrder', 'createdAt', 'updatedAt'])
         && isStr(data.title, 1, 200)
         && isOptStr(data, 'subtitle', 400)
+        && isOptStr(data, 'caption', 400)
         && isStr(data.imageUrl, 1, 500000)
         && isOptStr(data, 'linkUrl', 2048)
         && data.featured is bool
-        && data.sortOrder is number
-        && data.createdAt is timestamp
-        && data.updatedAt == request.time;
+        && isOptNum(data, 'sortOrder')
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /posters/{posterId} {
       allow get: if isValidId(posterId);
       allow list: if true;
-      allow create: if isValidId(posterId) && isAdmin() && isValidPoster(incoming()) && incoming().createdAt == request.time;
+      allow create: if isValidId(posterId) && isAdmin() && isValidPoster(incoming());
       allow update: if isValidId(posterId) && isAdmin() && isValidPoster(incoming()) && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(posterId) && isAdmin();
     }
 
     // YouTube Videos & Playlists
     function isValidVideo(data) {
-      return data.keys().hasAll(['title', 'youtubeUrl', 'isPlaylist', 'featured', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['title', 'youtubeUrl', 'isPlaylist', 'featured', 'createdAt'])
         && data.keys().hasOnly(['title', 'youtubeUrl', 'youtubeId', 'playlistId', 'channelName', 'thumbnailUrl', 'category', 'isPlaylist', 'playlistItems', 'featured', 'createdAt', 'updatedAt'])
         && isStr(data.title, 1, 240)
         && isStr(data.youtubeUrl, 1, 2048)
@@ -347,38 +391,39 @@ service cloud.firestore {
         && data.isPlaylist is bool
         && (!('playlistItems' in data) || (data.playlistItems is list && data.playlistItems.size() <= 50))
         && data.featured is bool
-        && data.createdAt is timestamp
-        && data.updatedAt == request.time;
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /videos/{videoId} {
       allow get: if isValidId(videoId);
       allow list: if true;
-      allow create: if isValidId(videoId) && isAdmin() && isValidVideo(incoming()) && incoming().createdAt == request.time;
+      allow create: if isValidId(videoId) && isAdmin() && isValidVideo(incoming());
       allow update: if isValidId(videoId) && isAdmin() && isValidVideo(incoming()) && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(videoId) && isAdmin();
     }
 
     // Reality & Documentary Videos
     function isValidRealityVideo(data) {
-      return data.keys().hasAll(['title', 'youtubeUrl', 'category', 'featured', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'youtubeUrl', 'youtubeId', 'channelName', 'thumbnailUrl', 'category', 'description', 'featured', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['title', 'youtubeUrl', 'category', 'featured', 'createdAt'])
+        && data.keys().hasOnly(['title', 'youtubeUrl', 'youtubeId', 'channelName', 'thumbnailUrl', 'category', 'duration', 'description', 'featured', 'createdAt', 'updatedAt'])
         && isStr(data.title, 1, 240)
         && isStr(data.youtubeUrl, 1, 2048)
         && isOptStr(data, 'youtubeId', 64)
         && isOptStr(data, 'channelName', 120)
         && isOptStr(data, 'thumbnailUrl', 2048)
         && isStr(data.category, 1, 64)
+        && isOptStr(data, 'duration', 40)
         && isOptStr(data, 'description', 3000)
         && data.featured is bool
-        && data.createdAt is timestamp
-        && data.updatedAt == request.time;
+        && (data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /reality_videos/{videoId} {
       allow get: if isValidId(videoId);
       allow list: if true;
-      allow create: if isValidId(videoId) && isAdmin() && isValidRealityVideo(incoming()) && incoming().createdAt == request.time;
+      allow create: if isValidId(videoId) && isAdmin() && isValidRealityVideo(incoming());
       allow update: if isValidId(videoId) && isAdmin() && isValidRealityVideo(incoming()) && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(videoId) && isAdmin();
     }
@@ -575,9 +620,13 @@ service cloud.firestore {
       allow create: if isValidId(orderId) && isVerified() && isValidOrder(incoming())
         && incoming().userUid == request.auth.uid
         && incoming().status == 'pending';
-      allow update: if isValidId(orderId) && isAdmin() && isValidOrder(incoming())
-        && incoming().userUid == existing().userUid
-        && incoming().createdAt == existing().createdAt;
+      allow update: if isValidId(orderId) && isAdmin() && (
+        (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && incoming().status in ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']) ||
+        (isValidOrder(incoming())
+          && incoming().userUid == existing().userUid
+          && incoming().createdAt == existing().createdAt)
+      );
       allow delete: if isValidId(orderId) && isAdmin();
     }
 
@@ -605,6 +654,28 @@ service cloud.firestore {
       allow create: if isValidId(recordId) && isAdmin() && isValidAdminRecord(incoming());
       allow update: if isValidId(recordId) && isAdmin() && isValidAdminRecord(incoming());
       allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    // Public Catalog Admin Overrides (books, authors, founder profile, promos, etc.)
+    function isValidAdminOverride(data) {
+      return data.keys().hasAll(['id', 'entity', 'targetId', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'entity', 'targetId', 'deleted', 'data', 'updatedAt'])
+        && isValidId(data.id)
+        && data.entity in [
+          'book', 'author', 'writer', 'contrib', 'joint', 'audio',
+          'testimonial', 'promo', 'blog', 'exchange', 'founder'
+        ]
+        && isStr(data.targetId, 1, 100)
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('data' in data) || data.data is map)
+        && (data.updatedAt is number || data.updatedAt == request.time);
+    }
+
+    match /admin_overrides/{overrideId} {
+      allow get: if isValidId(overrideId);
+      allow list: if true;
+      allow create, update: if isValidId(overrideId) && isAdmin() && isValidAdminOverride(incoming());
+      allow delete: if isValidId(overrideId) && isAdmin();
     }
   }
 }

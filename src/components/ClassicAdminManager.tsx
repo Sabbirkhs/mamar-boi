@@ -60,7 +60,7 @@ import {
 import { Book, SiteSettings, Story } from '../types/dhushor';
 import { db } from '../lib/firebase';
 import { invalidateCache } from '../lib/cache';
-import { isBookPopular } from '../lib/popularBooks';
+import { isBookInShowcase, isBookPopular } from '../lib/popularBooks';
 import { resolveBookCover } from '../lib/autoCover';
 import { isSafeHttpUrl } from '../lib/defaults';
 import {
@@ -87,6 +87,7 @@ import {
   saveEntityEdit,
 } from '../lib/adminOverrides';
 import { Icon3D, Icon3DTone, VerifiedAuthor, VerifiedTick } from './Icon3D';
+import { FounderLinksManager } from './FounderLinksManager';
 import {
   AUTHOR_APP_STATUS_LABEL,
   AuthorApplicationRecord,
@@ -295,9 +296,11 @@ interface ClassicAdminManagerProps {
   founderProfile?: SupabaseFounderProfile | null;
   founderLinks?: SupabaseFounderLink[];
   onTogglePopularBook: (book: Book) => Promise<void>;
+  onToggleShowcaseBook?: (book: Book) => Promise<void>;
   onToggleHeroStory: (story: Story) => Promise<void>;
   onRefreshAll: () => Promise<void>;
   popularBusyId: string;
+  showcaseBusyId?: string;
 }
 
 export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
@@ -316,10 +319,13 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
   testimonials = [],
   promos = [],
   founderProfile = null,
+  founderLinks = [],
   onTogglePopularBook,
+  onToggleShowcaseBook,
   onToggleHeroStory,
   onRefreshAll,
   popularBusyId,
+  showcaseBusyId = '',
 }) => {
   const [subTab, setSubTab] = useState<ClassicAdminTab>('dash');
   const [records, setRecords] = useState<AdminRecord[]>([]);
@@ -951,19 +957,39 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
                         {book.price > 0 ? `৳ ${book.price}` : 'ফ্রি'}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={popularBusyId === book.id}
-                      onClick={() => onTogglePopularBook(book)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 transition ${
-                        pop
-                          ? 'btn-3d-gold text-white'
-                          : 'border border-[var(--dp-border)] bg-[var(--dp-surface)] text-[var(--dp-ink)] hover:border-amber-500'
-                      }`}
-                    >
-                      <Star className={`w-3.5 h-3.5 ${pop ? 'fill-current' : ''}`} />
-                      <span>{pop ? 'জনপ্রিয়' : 'চালু'}</span>
-                    </button>
+                    <div className="flex flex-col gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={popularBusyId === book.id}
+                        onClick={() => onTogglePopularBook(book)}
+                        className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition ${
+                          pop
+                            ? 'btn-3d-gold text-white'
+                            : 'border border-[var(--dp-border)] bg-[var(--dp-surface)] text-[var(--dp-ink)] hover:border-amber-500'
+                        }`}
+                      >
+                        <Star className={`w-3.5 h-3.5 ${pop ? 'fill-current' : ''}`} />
+                        <span>{pop ? 'জনপ্রিয় ✓' : 'জনপ্রিয় করুন'}</span>
+                      </button>
+                      {onToggleShowcaseBook && (() => {
+                        const inSc = isBookInShowcase(book, settings.showcaseBookIds);
+                        return (
+                          <button
+                            type="button"
+                            disabled={showcaseBusyId === book.id}
+                            onClick={() => onToggleShowcaseBook(book)}
+                            className={`inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-bold cursor-pointer transition ${
+                              inSc
+                                ? 'bg-[#101a36] text-[#f0c775] border border-[#c79538]'
+                                : 'border border-[var(--dp-border)] bg-[var(--dp-surface)] text-[var(--dp-muted)] hover:border-[var(--dp-navy)]'
+                            }`}
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>{inSc ? 'নির্বাচিত ✓' : 'নির্বাচিত'}</span>
+                          </button>
+                        );
+                      })()}
+                    </div>
                   </div>
                 );
               })}
@@ -2665,6 +2691,11 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
               <span>প্রতিষ্ঠাতা পরিচিতি সেভ করুন</span>
             </button>
           </form>
+
+          <FounderLinksManager
+            links={founderLinks}
+            onRefreshAll={onRefreshAll}
+          />
         </div>
       )}
 

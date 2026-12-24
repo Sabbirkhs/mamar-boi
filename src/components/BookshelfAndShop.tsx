@@ -14,6 +14,7 @@ import { db, handleFirestoreError, OperationType, User } from '../lib/firebase';
 import { sanitizeWhatsappNumber } from '../lib/defaults';
 import { SupabaseSiteSettings } from '../lib/supabase';
 import { resolveBookCover } from '../lib/autoCover';
+import { isEbookCatalogBook } from '../lib/ecommerce';
 import { VerifiedAuthor } from './Icon3D';
 import { EngagementBar } from './EngagementBar';
 
@@ -25,7 +26,7 @@ interface BookshelfAndShopProps {
   cart: OrderCartItem[];
   cartOpen: boolean;
   onCloseCart: () => void;
-  onAddToCart: (book: Book) => void;
+  onAddToCart: (book: Book, format?: 'hardcover' | 'ebook') => void;
   onUpdateQty: (bookId: string, delta: number) => void;
   onRemoveFromCart: (bookId: string) => void;
   onClearCart: () => void;
@@ -74,22 +75,36 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
   const effectiveWhatsapp = sbSettings?.whatsapp || settings.whatsappNumber || '';
 
   const subtotal = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
-  const deliveryFee = zone === 'dhaka' ? effectiveDhakaFee : effectiveOutsideFee;
+  const isEbookOnlyCart = cart.length > 0 && cart.every((i) => i.format === 'ebook');
+  const deliveryFee = isEbookOnlyCart
+    ? 0
+    : zone === 'dhaka'
+    ? effectiveDhakaFee
+    : effectiveOutsideFee;
   const total = subtotal + (cart.length > 0 ? deliveryFee : 0);
 
   const buildWhatsappUrl = () => {
     const wa = sanitizeWhatsappNumber(effectiveWhatsapp);
     const lines = [
-      `আসসালামু আলাইকুম, আমি মামার বই থেকে বই অর্ডার করতে চাই:`,
-      ...cart.map((c, idx) => `${idx + 1}. ${c.title} x ${c.qty} = ৳${c.price * c.qty}`),
+      isEbookOnlyCart
+        ? `আসসালামু আলাইকুম, আমি মামার বই থেকে ই-বুক কিনতে চাই:`
+        : `আসসালামু আলাইকুম, আমি মামার বই থেকে বই অর্ডার করতে চাই:`,
+      ...cart.map(
+        (c, idx) =>
+          `${idx + 1}. ${c.title}${c.format === 'ebook' ? ' [ই-বুক]' : ''} x ${c.qty} = ৳${c.price * c.qty}`
+      ),
       `সাবটোটাল: ৳${subtotal}`,
-      `ডেলিভারি (${zone === 'dhaka' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে'}): ৳${deliveryFee}`,
+      isEbookOnlyCart
+        ? `ডেলিভারি চার্জ: নেই (ডিজিটাল ই-বুক)`
+        : `ডেলিভারি (${zone === 'dhaka' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে'}): ৳${deliveryFee}`,
       `সর্বমোট: ৳${total}`,
-      orderSystem === 'classic' ? `পেমেন্ট মাধ্যম: ${payMethod}` : 'অর্ডার মাধ্যম: নতুন দ্রুত অর্ডার',
+      orderSystem === 'classic'
+        ? `পেমেন্ট মাধ্যম: ${isEbookOnlyCart && payMethod === 'ক্যাশ অন ডেলিভারি' ? 'বিকাশ' : payMethod}`
+        : 'অর্ডার মাধ্যম: নতুন দ্রুত অর্ডার',
       orderSystem === 'classic' && payMethod !== 'ক্যাশ অন ডেলিভারি' && trxId ? `TrxID: ${trxId}` : '',
       customerName ? `নাম: ${customerName}` : '',
       phone ? `ফোন: ${phone}` : '',
-      address ? `ঠিকানা: ${address}` : '',
+      !isEbookOnlyCart && address ? `ঠিকানা: ${address}` : '',
       note ? `নোট: ${note}` : '',
     ].filter(Boolean);
     return `https://wa.me/${wa}?text=${encodeURIComponent(lines.join('\n'))}`;
@@ -103,14 +118,26 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
       onRequestSignIn();
       return;
     }
-    if (!customerName.trim() || !phone.trim() || !address.trim()) {
-      setOrderError('নাম, ফোন নম্বর ও ঠিকানা আবশ্যক।');
+    const effectiveAddress = isEbookOnlyCart
+      ? address.trim() || 'ডিজিটাল ই-বুক ডেলিভারি'
+      : address.trim();
+    if (!customerName.trim() || !phone.trim() || (!isEbookOnlyCart && !effectiveAddress)) {
+      setOrderError(
+        isEbookOnlyCart ? 'নাম ও মোবাইল নম্বর আবশ্যক।' : 'নাম, ফোন নম্বর ও ঠিকানা আবশ্যক।'
+      );
       return;
     }
     if (cart.length === 0) return;
 
-    if (orderSystem === 'classic' && payMethod !== 'ক্যাশ অন ডেলিভারি' && !trxId.trim()) {
-      setOrderError('বিকাশ / নগদ / রকেট পেমেন্টে TrxID দেওয়া আবশ্যক। অথবা ক্যাশ অন ডেলিভারি বেছে নিন।');
+    const effectiveMethod =
+      isEbookOnlyCart && payMethod === 'ক্যাশ অন ডেলিভারি' ? 'বিকাশ' : payMethod;
+
+    if (orderSystem === 'classic' && effectiveMethod !== 'ক্যাশ অন ডেলিভারি' && !trxId.trim()) {
+      setOrderError(
+        isEbookOnlyCart
+          ? 'ই-বুক কেনার জন্য বিকাশ / নগদ / রকেট পেমেন্ট করে TrxID দিন।'
+          : 'বিকাশ / নগদ / রকেট পেমেন্টে TrxID দেওয়া আবশ্যক। অথবা ক্যাশ অন ডেলিভারি বেছে নিন।'
+      );
       return;
     }
 
@@ -118,14 +145,15 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
     try {
       const paymentMeta =
         orderSystem === 'classic'
-          ? `পেমেন্ট: ${payMethod}${payMethod !== 'ক্যাশ অন ডেলিভারি' ? ` | TrxID: ${trxId.trim()}` : ''}`
+          ? `পেমেন্ট: ${effectiveMethod}${effectiveMethod !== 'ক্যাশ অন ডেলিভারি' ? ` | TrxID: ${trxId.trim()}` : ''}`
           : 'নতুন অর্ডার সিস্টেম';
-      const combinedNote = [paymentMeta, note.trim()].filter(Boolean).join(' — ');
+      const typeMeta = isEbookOnlyCart ? '[ই-বুক অর্ডার]' : '[হার্ডকভার/ক্যাশ অন ডেলিভারি]';
+      const combinedNote = [typeMeta, paymentMeta, note.trim()].filter(Boolean).join(' — ');
       await addDoc(collection(db, 'orders'), {
         userUid: user.uid,
         customerName: customerName.trim(),
         phone: phone.trim(),
-        address: address.trim(),
+        address: effectiveAddress,
         zone,
         deliveryFee,
         subtotal,
@@ -135,7 +163,11 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
         status: 'pending',
         createdAt: Date.now(),
       });
-      setOrderSuccess('আপনার অর্ডার সফলভাবে জমা হয়েছে! দ্রুত যাচাই করে যোগাযোগ করা হবে।');
+      setOrderSuccess(
+        isEbookOnlyCart
+          ? 'ই-বুক অর্ডার জমা হয়েছে! অ্যাডমিন কনফার্ম করলে আপনার প্রোফাইলের «আমার ডাউনলোড»-এ ডাউনলোড ও পড়ার বাটন চালু হবে।'
+          : 'আপনার অর্ডার সফলভাবে জমা হয়েছে! দ্রুত যাচাই করে যোগাযোগ করা হবে।'
+      );
       onClearCart();
       setCustomerName('');
       setPhone('');
@@ -234,10 +266,10 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
         <section className="space-y-6 perspective-stage">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-bold font-serif-bn">বইয়ের দোকান (হার্ডকপি)</h2>
+              <h2 className="text-2xl sm:text-3xl font-bold font-serif-bn">বইয়ের দোকান (হার্ডকপি ও ই-বুক)</h2>
               <p className="text-sm text-[var(--dp-muted)] mt-1">
-                ঢাকার ভেতরে ডেলিভারি চার্জ ৳{settings.dhakaDeliveryFee} এবং ঢাকার বাইরে ৳
-                {settings.outsideDhakaDeliveryFee}
+                হার্ডকপিতে ক্যাশ অন ডেলিভারি (ঢাকার ভেতরে ৳{settings.dhakaDeliveryFee}, বাইরে ৳
+                {settings.outsideDhakaDeliveryFee}) · ই-বুকে ডেলিভারি চার্জ ফ্রি
               </p>
             </div>
           </div>
@@ -309,22 +341,61 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectBook(book)}
-                        className="tile-3d flex-1 py-2 px-3 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)]/70 text-[var(--dp-heading)] text-xs font-bold cursor-pointer"
-                      >
-                        বিস্তারিত ও পড়ুন
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!book.stock}
-                        onClick={() => onAddToCart(book)}
-                        className="btn-3d inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer shrink-0"
-                      >
-                        <ShoppingCart className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
-                        <span>{book.stock ? 'ঝুড়িতে যোগ' : 'স্টক শেষ'}</span>
-                      </button>
+                      {(() => {
+                        const isEbook = isEbookCatalogBook(book);
+                        if (book.price <= 0) {
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => onSelectBook(book)}
+                              className="btn-3d-gold flex-1 py-2 px-3 rounded-xl text-white text-xs font-bold cursor-pointer"
+                            >
+                              ডাউনলোড ও অনলাইনে পড়ুন
+                            </button>
+                          );
+                        }
+                        if (isEbook) {
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onSelectBook(book)}
+                                className="tile-3d py-2 px-3 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)]/70 text-[var(--dp-heading)] text-xs font-bold cursor-pointer"
+                              >
+                                প্রিভিউ
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onAddToCart(book, 'ebook')}
+                                className="btn-3d-gold flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-xs font-bold cursor-pointer"
+                              >
+                                <ShoppingCart className="w-3.5 h-3.5" />
+                                <span>ই-বুকটি কিনুন</span>
+                              </button>
+                            </>
+                          );
+                        }
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onSelectBook(book)}
+                              className="tile-3d py-2 px-3 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)]/70 text-[var(--dp-heading)] text-xs font-bold cursor-pointer"
+                            >
+                              বিস্তারিত
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!book.stock}
+                              onClick={() => onAddToCart(book, 'hardcover')}
+                              className="btn-3d flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                            >
+                              <ShoppingCart className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+                              <span>{book.stock ? 'এখনই অর্ডার করুন' : 'স্টক শেষ'}</span>
+                            </button>
+                          </>
+                        );
+                      })()}
                     </div>
                     <div className="pt-2 border-t border-[var(--dp-border)]/60">
                       <EngagementBar
@@ -393,7 +464,14 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
                         className="p-3 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)] flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
-                          <div className="font-bold text-sm truncate">{item.title}</div>
+                          <div className="font-bold text-sm truncate">
+                            {item.title}{' '}
+                            {item.format === 'ebook' && (
+                              <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300">
+                                [ই-বুক]
+                              </span>
+                            )}
+                          </div>
                           <div className="text-xs text-[var(--dp-accent)]">
                             ৳ {item.price} × {item.qty} = ৳ {item.price * item.qty}
                           </div>
@@ -496,7 +574,7 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
                         <div className="space-y-1">
                           <label className="text-xs font-bold text-[var(--dp-heading)]">পেমেন্ট মাধ্যম</label>
                           <select
-                            value={payMethod}
+                            value={isEbookOnlyCart && payMethod === 'ক্যাশ অন ডেলিভারি' ? 'বিকাশ' : payMethod}
                             onChange={(e) =>
                               setPayMethod(
                                 e.target.value as 'বিকাশ' | 'নগদ' | 'রকেট' | 'ক্যাশ অন ডেলিভারি'
@@ -507,11 +585,13 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
                             <option value="বিকাশ">বিকাশ</option>
                             <option value="নগদ">নগদ</option>
                             <option value="রকেট">রকেট</option>
-                            <option value="ক্যাশ অন ডেলিভারি">ক্যাশ অন ডেলিভারি</option>
+                            {!isEbookOnlyCart && (
+                              <option value="ক্যাশ অন ডেলিভারি">ক্যাশ অন ডেলিভারি</option>
+                            )}
                           </select>
                         </div>
 
-                        {payMethod !== 'ক্যাশ অন ডেলিভারি' && (
+                        {(isEbookOnlyCart || payMethod !== 'ক্যাশ অন ডেলিভারি') && (
                           <input
                             type="text"
                             placeholder="TrxID লিখুন *"
@@ -523,32 +603,36 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
                       </div>
                     )}
 
-                    <div className="text-sm font-bold text-[var(--dp-heading)]">ডেলিভারি তথ্য</div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setZone('dhaka')}
-                        className={`p-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${
-                          zone === 'dhaka'
-                            ? 'border-[var(--dp-accent)] bg-[var(--dp-accent)]/10 text-[var(--dp-heading)]'
-                            : 'border-[var(--dp-border)]'
-                        }`}
-                      >
-                        ঢাকার ভেতরে (৳{effectiveDhakaFee})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setZone('outside')}
-                        className={`p-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${
-                          zone === 'outside'
-                            ? 'border-[var(--dp-accent)] bg-[var(--dp-accent)]/10 text-[var(--dp-heading)]'
-                            : 'border-[var(--dp-border)]'
-                        }`}
-                      >
-                        ঢাকার বাইরে (৳{effectiveOutsideFee})
-                      </button>
+                    <div className="text-sm font-bold text-[var(--dp-heading)]">
+                      {isEbookOnlyCart ? 'ক্রেতার তথ্য (ডিজিটাল ডেলিভারি)' : 'ডেলিভারি তথ্য (ক্যাশ অন ডেলিভারি)'}
                     </div>
+
+                    {!isEbookOnlyCart && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setZone('dhaka')}
+                          className={`p-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                            zone === 'dhaka'
+                              ? 'border-[var(--dp-accent)] bg-[var(--dp-accent)]/10 text-[var(--dp-heading)]'
+                              : 'border-[var(--dp-border)]'
+                          }`}
+                        >
+                          ঢাকার ভেতরে (৳{effectiveDhakaFee})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setZone('outside')}
+                          className={`p-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                            zone === 'outside'
+                              ? 'border-[var(--dp-accent)] bg-[var(--dp-accent)]/10 text-[var(--dp-heading)]'
+                              : 'border-[var(--dp-border)]'
+                          }`}
+                        >
+                          ঢাকার বাইরে (৳{effectiveOutsideFee})
+                        </button>
+                      </div>
+                    )}
 
                     <input
                       type="text"
@@ -564,13 +648,15 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
                       onChange={(e) => setPhone(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
                     />
-                    <textarea
-                      rows={2}
-                      placeholder="পূর্ণ ডেলিভারি ঠিকানা *"
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                    />
+                    {!isEbookOnlyCart && (
+                      <textarea
+                        rows={2}
+                        placeholder="পূর্ণ ডেলিভারি ঠিকানা *"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
+                      />
+                    )}
                     <input
                       type="text"
                       placeholder="অতিরিক্ত নোট (ঐচ্ছিক)"
@@ -581,12 +667,12 @@ export const BookshelfAndShop: React.FC<BookshelfAndShopProps> = ({
 
                     <div className="p-3 rounded-xl bg-[var(--dp-surface-alt)] space-y-1 text-xs tabular-nums">
                       <div className="flex justify-between">
-                        <span>বইয়ের মূল্য:</span>
+                        <span>{isEbookOnlyCart ? 'ই-বুকের মূল্য:' : 'বইয়ের মূল্য:'}</span>
                         <span>৳ {subtotal}</span>
                       </div>
                       <div className="flex justify-between">
                         <span>ডেলিভারি চার্জ:</span>
-                        <span>৳ {deliveryFee}</span>
+                        <span>{isEbookOnlyCart ? 'ফ্রি (ডিজিটাল)' : `৳ ${deliveryFee}`}</span>
                       </div>
                       <div className="flex justify-between font-bold text-sm pt-1 border-t border-[var(--dp-border)]">
                         <span>সর্বমোট:</span>

@@ -30,8 +30,9 @@ import {
   X,
 } from 'lucide-react';
 import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
-import { ActiveSection, Book, OrderItem, SiteSettings } from '../types/dhushor';
+import { ActiveSection, Book, OrderItem, PdfItem, SiteSettings } from '../types/dhushor';
 import { db, isVerifiedAdmin, User } from '../lib/firebase';
+import { LoginPanel } from './LoginPanel';
 import {
   AUTHOR_APP_STATUS_LABEL,
   AuthorApplicationRecord,
@@ -65,7 +66,8 @@ import {
   SupabaseUserProfile,
 } from '../lib/supabaseAuth';
 import { sanitizeWhatsappNumber } from '../lib/defaults';
-import { SupabaseSiteSettings, SupabaseWriter } from '../lib/supabase';
+import { SupabaseBookRaw, SupabaseSiteSettings, SupabaseWriter } from '../lib/supabase';
+import { extractUnlockedEbookItems } from '../lib/ecommerce';
 import { Icon3D, Icon3DTone, VerifiedAuthor, VerifiedTick } from './Icon3D';
 import { resolveBookCover } from '../lib/autoCover';
 
@@ -207,11 +209,14 @@ interface AccountAndWriterProps {
   mode: 'account' | 'writer';
   user: User | null;
   books: Book[];
+  rawBooks?: SupabaseBookRaw[];
+  pdfs?: PdfItem[];
   writers: SupabaseWriter[];
   settings: SiteSettings;
   sbSettings: SupabaseSiteSettings;
   onNavigate: (sec: ActiveSection) => void;
   onOpenBook: (book: Book) => void;
+  onOpenPdf?: (pdf: PdfItem) => void;
   onOpenDiary: () => void;
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
@@ -230,11 +235,14 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
   mode,
   user,
   books,
+  rawBooks = [],
+  pdfs = [],
   writers,
   settings,
   sbSettings,
   onNavigate,
   onOpenBook,
+  onOpenPdf,
   onOpenDiary,
   onGoogleSignIn,
   onGoogleSignOut,
@@ -1019,33 +1027,29 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
         </div>
       </section>
 
-      {/* Sign-in Prompt Banner if neither Google nor Supabase signed in */}
+      {/* Extraordinary Editorial Login Screen when neither Google nor Supabase signed in */}
       {!user && !sbSession && (
-        <div className="surface-3d rounded-2xl border border-[var(--dp-accent)]/40 bg-[var(--dp-surface-alt)]/60 p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-[var(--dp-ink)]">
-            <b>সকল সুবিধা পেতে লগইন করুন:</b> আপনার অর্ডার, ডাউনলোড, পছন্দের বই, লেখার স্ট্যাটাস ও প্রোফাইল দেখতে Google অথবা আগের ইমেইল/পাসওয়ার্ড দিয়ে লগইন করুন।
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={onGoogleSignIn}
-              className="btn-3d px-4 py-2 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold cursor-pointer"
-            >
-              Google দিয়ে লগইন
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSbAuthBox(true)}
-              className="btn-3d-gold px-4 py-2 rounded-xl text-white text-xs font-bold cursor-pointer"
-            >
-              ইমেইল ও পাসওয়ার্ড লগইন
-            </button>
-          </div>
-        </div>
+        <LoginPanel
+          variant="account"
+          onGoogleSignIn={onGoogleSignIn}
+          enableEmailAuth
+          emailMode={sbAuthMode}
+          onEmailModeChange={setSbAuthMode}
+          emailValue={sbEmail}
+          onEmailChange={setSbEmail}
+          passwordValue={sbPass}
+          onPasswordChange={setSbPass}
+          nameValue={sbNameInput}
+          onNameChange={setSbNameInput}
+          onEmailSubmit={handleSbAuthSubmit}
+          busy={busy}
+          errorMsg={error}
+          noticeMsg={notice}
+        />
       )}
 
-      {/* Collapsible Supabase Email/Password Login Box */}
-      {(showSbAuthBox || (sbSession && showSbAuthBox)) && (
+      {/* Connected Supabase Account Box */}
+      {sbSession && showSbAuthBox && (
         <div className="surface-3d rounded-3xl border border-[var(--dp-border)] bg-[var(--dp-surface)] p-5 space-y-4">
           {sbSession ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1179,7 +1183,14 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
                 {[
                   { label: 'মোট অর্ডার', val: totalOrdersCount, icon: Package, tone: 'emerald' as Icon3DTone },
                   { label: 'অপেক্ষমাণ অর্ডার', val: pendingOrdersCount, icon: RefreshCw, tone: 'amber' as Icon3DTone },
-                  { label: 'ডাউনলোড / বই', val: sbDownloads.length, icon: Download, tone: 'teal' as Icon3DTone },
+                  {
+                    label: 'ডাউনলোড / ই-বুক',
+                    val:
+                      sbDownloads.length +
+                      extractUnlockedEbookItems(fsOrders, books, rawBooks, pdfs).length,
+                    icon: Download,
+                    tone: 'teal' as Icon3DTone,
+                  },
                   { label: 'পছন্দের তালিকা', val: wishIds.length, icon: Heart, tone: 'rose' as Icon3DTone },
                 ].map((s) => (
                   <div
@@ -1215,7 +1226,12 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
                     sub: 'কেনা ও ফ্রি ই-বুক',
                     icon: Download,
                     tone: 'teal' as Icon3DTone,
-                    badge: sbDownloads.length > 0 ? String(sbDownloads.length) : '',
+                    badge: (() => {
+                      const totalDl =
+                        sbDownloads.length +
+                        extractUnlockedEbookItems(fsOrders, books, rawBooks, pdfs).length;
+                      return totalDl > 0 ? String(totalDl) : '';
+                    })(),
                     action: () => setAccTab('downloads'),
                   },
                   {
@@ -1378,9 +1394,30 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
                           {ord.items.map((i) => `${i.title} ×${i.qty}`).join(', ')}
                         </div>
                         <div className="text-xs font-semibold text-[var(--dp-ink)] tabular-nums">
-                          মোট: ৳ {ord.total} • {ord.zone === 'dhaka' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে'}
+                          মোট: ৳ {ord.total}
+                          {ord.items.every((it) => it.format === 'ebook')
+                            ? ' • ডিজিটাল ই-বুক'
+                            : ` • ${ord.zone === 'dhaka' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে'}`}
                           {ord.note ? ` • ${ord.note}` : ''}
                         </div>
+                        {ord.items.some((it) => it.format === 'ebook') && (
+                          ord.status === 'confirmed' || ord.status === 'delivered' ? (
+                            <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold">ই-বুক আনলক হয়েছে!</span>
+                              <button
+                                type="button"
+                                onClick={() => setAccTab('downloads')}
+                                className="font-bold underline cursor-pointer"
+                              >
+                                «আমার ডাউনলোড»-এ দেখুন →
+                              </button>
+                            </div>
+                          ) : ord.status === 'pending' ? (
+                            <div className="text-[11px] text-[var(--dp-muted)] bg-[var(--dp-surface-alt)]/60 p-2 rounded-lg">
+                              অ্যাডমিন কনফার্ম করলেই «আমার ডাউনলোড» সেকশনে ডাউনলোড ও পড়ার বাটন স্বয়ংক্রিয়ভাবে চালু হবে।
+                            </div>
+                          ) : null
+                        )}
                         {ord.status !== 'cancelled' && (
                           <div className="grid grid-cols-4 gap-1.5 pt-1">
                             {SHIP_STEPS.map((st, idx) => (
@@ -1475,59 +1512,152 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
           )}
 
           {/* TAB: DOWNLOADS */}
-          {accTab === 'downloads' && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2.5">
-                <Icon3D icon={Download} tone="teal" size="sm" />
-                <h2 className="font-serif-bn text-xl font-bold text-[var(--dp-heading)]">
-                  আমার ডাউনলোড ও ই-বুক
-                </h2>
-              </div>
-              {sbDownloads.length === 0 ? (
-                <div className="surface-3d p-8 rounded-2xl border border-dashed border-[var(--dp-border)] bg-[var(--dp-surface)] text-center text-sm text-[var(--dp-muted)] space-y-3">
-                  <p>এখনো কোনো ডাউনলোড রেকর্ড পাওয়া যায়নি।</p>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('pdf')}
-                    className="btn-3d px-4 py-2 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold cursor-pointer"
-                  >
-                    পিডিএফ পাঠাগারে যান
-                  </button>
+          {accTab === 'downloads' && (() => {
+            const unlockedFsEbooks = extractUnlockedEbookItems(fsOrders, books, rawBooks, pdfs);
+            const totalCount = unlockedFsEbooks.length + sbDownloads.length;
+            return (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Icon3D icon={Download} tone="teal" size="sm" />
+                  <h2 className="font-serif-bn text-xl font-bold text-[var(--dp-heading)]">
+                    আমার ডাউনলোড ও ই-বুক ({totalCount})
+                  </h2>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {sbDownloads.map((dl, i) => (
-                    <div
-                      key={dl.id || i}
-                      className="tile-3d group p-4 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] flex items-center gap-3.5"
+                {totalCount === 0 ? (
+                  <div className="surface-3d p-8 rounded-2xl border border-dashed border-[var(--dp-border)] bg-[var(--dp-surface)] text-center text-sm text-[var(--dp-muted)] space-y-3">
+                    <p>এখনো কোনো কনফার্মড ই-বুক বা ডাউনলোড রেকর্ড পাওয়া যায়নি। ই-বুক অর্ডার কনফার্ম হলে এখানে স্বয়ংক্রিয়ভাবে দেখাবে।</p>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('pdf')}
+                      className="btn-3d px-4 py-2 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold cursor-pointer"
                     >
-                      <div className="book-3d-wrap shrink-0">
-                        <div className="book-3d w-12 h-16 rounded-md overflow-hidden bg-[var(--dp-navy)]">
-                          <img
-                            src={resolveBookCover({
-                              id: dl.id || String(i),
-                              title: dl.books?.title || 'ই-বুক',
-                              coverUrl: dl.books?.cover_url,
-                            })}
-                            alt={dl.books?.title || 'ই-বুক'}
-                            className="w-full h-full object-cover"
-                          />
+                      পিডিএফ পাঠাগারে যান
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {unlockedFsEbooks.map((item) => (
+                      <div
+                        key={item.key}
+                        className="tile-3d group p-4 rounded-2xl border border-emerald-500/40 bg-[var(--dp-surface)] space-y-3"
+                      >
+                        <div className="flex items-center gap-3.5">
+                          <div className="book-3d-wrap shrink-0">
+                            <div className="book-3d w-12 h-16 rounded-md overflow-hidden bg-[var(--dp-navy)]">
+                              <img
+                                src={resolveBookCover({
+                                  id: item.bookId,
+                                  title: item.title,
+                                  coverUrl: item.coverUrl,
+                                })}
+                                alt={item.title}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                              ✓ কনফার্মড ই-বুক · আনলকড
+                            </div>
+                            <div className="font-bold text-sm text-[var(--dp-heading)] truncate mt-0.5">
+                              {item.title}
+                            </div>
+                            <div className="text-[11px] text-[var(--dp-muted)] mt-0.5">
+                              {item.author ? `${item.author} · ` : ''}
+                              {item.createdAt ? new Date(item.createdAt).toLocaleDateString('bn-BD') : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t border-[var(--dp-border)]/70">
+                          {item.downloadUrl ? (
+                            <a
+                              href={
+                                item.downloadUrl.startsWith('/')
+                                  ? item.downloadUrl
+                                  : `/api/pdf-proxy?url=${encodeURIComponent(item.downloadUrl)}`
+                              }
+                              download={`${item.title}.pdf`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn-3d-gold flex-1 py-2 px-3 rounded-xl text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>ডাউনলোড করুন</span>
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const txt = `${item.title}\nলেখক: ${item.author || 'মামার বই'}\n\n${item.book?.description || 'কনফার্মড ই-বুক কপি।'}`;
+                                const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = `${item.title}.txt`;
+                                a.click();
+                                URL.revokeObjectURL(url);
+                              }}
+                              className="btn-3d-gold flex-1 py-2 px-3 rounded-xl text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>ডাউনলোড করুন</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (item.pdf && onOpenPdf) {
+                                onOpenPdf(item.pdf);
+                              } else if (item.book) {
+                                onOpenBook(item.book);
+                              } else {
+                                onNavigate('pdf');
+                              }
+                            }}
+                            className="btn-3d flex-1 py-2 px-3 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <BookOpen className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+                            <span>অনলাইনে পড়ুন</span>
+                          </button>
                         </div>
                       </div>
-                      <div className="min-w-0">
-                        <div className="font-bold text-sm text-[var(--dp-heading)] truncate">
-                          {dl.books?.title || 'ই-বুক'}
+                    ))}
+
+                    {sbDownloads.map((dl, i) => (
+                      <div
+                        key={dl.id || i}
+                        className="tile-3d group p-4 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] flex items-center gap-3.5"
+                      >
+                        <div className="book-3d-wrap shrink-0">
+                          <div className="book-3d w-12 h-16 rounded-md overflow-hidden bg-[var(--dp-navy)]">
+                            <img
+                              src={resolveBookCover({
+                                id: dl.id || String(i),
+                                title: dl.books?.title || 'ই-বুক',
+                                coverUrl: dl.books?.cover_url,
+                              })}
+                              alt={dl.books?.title || 'ই-বুক'}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
                         </div>
-                        <div className="text-[11px] text-[var(--dp-muted)] mt-0.5">
-                          {dl.created_at ? new Date(dl.created_at).toLocaleDateString('bn-BD') : ''}
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-[var(--dp-heading)] truncate">
+                            {dl.books?.title || 'ই-বুক'}
+                          </div>
+                          <div className="text-[11px] text-[var(--dp-muted)] mt-0.5">
+                            {dl.created_at ? new Date(dl.created_at).toLocaleDateString('bn-BD') : ''}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* TAB: WISHLIST */}
           {accTab === 'wish' && (

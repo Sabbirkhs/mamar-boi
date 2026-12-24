@@ -31,10 +31,23 @@ import {
   Story,
 } from '../types/dhushor';
 import { isSafeHttpUrl, sanitizeWhatsappNumber, withAssetVersion } from '../lib/defaults';
-import { SupabaseAuthor, SupabaseTestimonial } from '../lib/supabase';
-import { getPopularBooks } from '../lib/popularBooks';
+import { isSafeFounderLinkUrl } from '../lib/founderLinks';
+import {
+  SupabaseAuthor,
+  SupabaseBookRaw,
+  SupabaseFounderLink,
+  SupabaseFounderPost,
+  SupabaseFounderProfile,
+  SupabaseSiteSettings,
+  SupabaseTestimonial,
+} from '../lib/supabase';
+import { getPopularBooks, getShowcaseBooks } from '../lib/popularBooks';
 import { resolveBookCover } from '../lib/autoCover';
+import { isBookIslamic, mapRawBooksToPdfItems } from '../lib/ecommerce';
+import { User } from '../lib/firebase';
 import { Icon3D, Icon3DTone, VerifiedAuthor, VerifiedTick } from './Icon3D';
+import { ClassicPanelId } from './ClassicLibraryPanels';
+import { FounderProfileView } from './FounderProfileView';
 import {
   findBooksByAuthor,
   findPdfsByAuthor,
@@ -45,12 +58,21 @@ import { getHomeReaderReviews } from '../lib/reviews';
 
 interface HeroAndProfileProps {
   settings: SiteSettings;
+  sbSettings?: SupabaseSiteSettings;
   stories: Story[];
   books: Book[];
+  rawBooks?: SupabaseBookRaw[];
   pdfs: PdfItem[];
   authors: SupabaseAuthor[];
   testimonials: SupabaseTestimonial[];
+  founderProfile?: SupabaseFounderProfile | null;
+  founderLinks?: SupabaseFounderLink[];
+  founderPosts?: SupabaseFounderPost[];
+  user?: User | null;
+  onRequestSignIn?: () => void;
   onNavigate: (sec: ActiveSection) => void;
+  onNavigatePdf?: (filter: 'all' | 'free' | 'premium') => void;
+  onOpenLibraryPanel?: (panel: ClassicPanelId) => void;
   onOpenStory: (story: Story) => void;
   onOpenBook: (book: Book) => void;
   onOpenPdf: (pdf: PdfItem) => void;
@@ -58,12 +80,21 @@ interface HeroAndProfileProps {
 
 export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
   settings,
+  sbSettings,
   stories,
   books,
+  rawBooks = [],
   pdfs,
   authors,
   testimonials,
+  founderProfile,
+  founderLinks = [],
+  founderPosts = [],
+  user = null,
+  onRequestSignIn,
   onNavigate,
+  onNavigatePdf,
+  onOpenLibraryPanel,
   onOpenStory,
   onOpenBook,
   onOpenPdf,
@@ -96,7 +127,12 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
 
   const activeHeroStory = heroIdx > 0 ? heroStories[heroIdx - 1] : null;
   const featuredBooks = getPopularBooks(books, settings.popularBookIds);
-  const showcaseBooks = (featuredBooks.length >= 3 ? featuredBooks : books).slice(0, 3);
+  const showcaseBooks = getShowcaseBooks(
+    books,
+    settings.popularBookIds,
+    settings.showcaseBookIds,
+    3
+  );
   const gridBooks = (featuredBooks.length > 0 ? featuredBooks : books).slice(0, 8);
   const featuredPdfs = (pdfs.filter((p) => p.featured).length > 0
     ? pdfs.filter((p) => p.featured)
@@ -115,8 +151,16 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
     setHeroImgFailed(false);
   }, [activeHeroBg]);
 
-  const islamicCount = books.filter((b) => b.category.includes('ইসলাম')).length;
-  const magCount = books.filter((b) => b.category.includes('ম্যাগাজিন')).length;
+  const islamicCount = books.filter((bk) => {
+    const rb = bk.id.startsWith('sb_')
+      ? rawBooks.find((r) => `sb_${r.id}` === bk.id)
+      : undefined;
+    return isBookIslamic(bk, rb);
+  }).length;
+  const magCount =
+    rawBooks.filter((r) => r.type === 'mag').length ||
+    books.filter((b) => b.category.includes('ম্যাগাজিন')).length;
+  const mergedPdfCount = mapRawBooksToPdfItems(rawBooks, pdfs).length;
 
   return (
     <>
@@ -313,7 +357,7 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
                   <span className="hidden sm:inline-block w-1 h-1 rounded-full bg-[#f0c775]/75" aria-hidden="true" />
                   <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
                     <strong className="font-serif-bn text-base sm:text-lg text-white font-bold">
-                      {pdfs.length}
+                      {mergedPdfCount}
                     </strong>
                     <span>পিডিএফ</span>
                   </span>
@@ -435,64 +479,116 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[
-            {
-              sec: 'bookshelf' as ActiveSection,
-              title: 'নতুন প্রকাশনা ও বইঘর',
-              sub: 'উন্মুক্ত কাঠের ৩ডি তাক',
-              meta: `${books.length}টি বই`,
-              icon: Layers,
-              tone: 'gold' as Icon3DTone,
-            },
-            {
-              sec: 'pdf' as ActiveSection,
-              title: 'ফ্রি ও প্রিমিয়াম PDF',
-              sub: 'ইন-অ্যাপ রিডার ও কোড',
-              meta: `${pdfs.length}টি ফাইল`,
-              icon: FileText,
-              tone: 'teal' as Icon3DTone,
-            },
-            {
-              sec: 'religions' as ActiveSection,
-              title: 'ইসলামিক ও বিশ্বধর্ম',
-              sub: 'যাচাইকৃত ধর্মগ্রন্থ ও নোট',
-              meta: `${islamicCount + stories.filter((s) => s.kind === 'religion').length}টি সংগ্রহ`,
-              icon: Landmark,
-              tone: 'olive' as Icon3DTone,
-            },
-            {
-              sec: 'library' as ActiveSection,
-              title: 'ম্যাগাজিন ও সাহিত্য',
-              sub: '১১ বিভাগ, স্লাইডার ও ব্লগ',
-              meta: magCount > 0 ? `${magCount}টি সংখ্যা` : 'সব দেখুন',
-              icon: Compass,
-              tone: 'indigo' as Icon3DTone,
-            },
-          ].map((box) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Card 1: New Publications & Bookshelf */}
+          <button
+            type="button"
+            onClick={() => onNavigate('bookshelf')}
+            className="tile-3d text-left p-5 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] hover:border-[var(--dp-accent)] group cursor-pointer flex flex-col justify-between gap-3 min-h-[152px]"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <Icon3D icon={Layers} tone="gold" size="md" />
+              <ArrowRight className="w-4 h-4 text-[var(--dp-accent)] shrink-0 mt-1 group-hover:translate-x-1 transition" />
+            </div>
+            <div className="space-y-1">
+              <div className="font-serif-bn font-bold text-base sm:text-lg text-[var(--dp-heading)] leading-snug">
+                নতুন প্রকাশনা ও বইঘর
+              </div>
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="text-[var(--dp-muted)] truncate">উন্মুক্ত কাঠের ৩ডি তাক</span>
+                <span className="font-semibold text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)] tabular-nums shrink-0">
+                  {books.length}টি বই
+                </span>
+              </div>
+            </div>
+          </button>
+
+          {/* Card 2: Free / Premium / PDF with direct filter triggers */}
+          <div className="tile-3d p-5 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] hover:border-[var(--dp-accent)] group flex flex-col justify-between gap-3 min-h-[152px]">
             <button
-              key={box.title}
               type="button"
-              onClick={() => onNavigate(box.sec)}
-              className="tile-3d text-left p-5 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] hover:border-[var(--dp-accent)] group cursor-pointer flex flex-col justify-between gap-3 min-h-[144px]"
+              onClick={() => (onNavigatePdf ? onNavigatePdf('all') : onNavigate('pdf'))}
+              className="text-left space-y-3 cursor-pointer"
             >
               <div className="flex items-start justify-between gap-2">
-                <Icon3D icon={box.icon} tone={box.tone} size="md" />
+                <Icon3D icon={FileText} tone="teal" size="md" />
                 <ArrowRight className="w-4 h-4 text-[var(--dp-accent)] shrink-0 mt-1 group-hover:translate-x-1 transition" />
               </div>
               <div className="space-y-1">
                 <div className="font-serif-bn font-bold text-base sm:text-lg text-[var(--dp-heading)] leading-snug">
-                  {box.title}
+                  ফ্রি ও প্রিমিয়াম PDF
                 </div>
                 <div className="flex items-baseline justify-between gap-2 text-xs">
-                  <span className="text-[var(--dp-muted)] truncate">{box.sub}</span>
+                  <span className="text-[var(--dp-muted)] truncate">অনলাইনে পড়ুন ও ডাউনলোড</span>
                   <span className="font-semibold text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)] tabular-nums shrink-0">
-                    {box.meta}
+                    {mergedPdfCount}টি ফাইল
                   </span>
                 </div>
               </div>
             </button>
-          ))}
+            <div className="flex items-center gap-1.5 pt-1 border-t border-[var(--dp-border)]/70">
+              {([
+                { id: 'free', label: 'ফ্রি' },
+                { id: 'premium', label: 'প্রিমিয়াম' },
+                { id: 'all', label: 'পিডিএফ' },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => (onNavigatePdf ? onNavigatePdf(tab.id) : onNavigate('pdf'))}
+                  className="flex-1 px-2 py-1 rounded-lg border border-[var(--dp-border)] bg-[var(--dp-bg)] hover:border-[var(--dp-accent)] hover:text-[var(--dp-heading)] text-[11px] font-bold text-[var(--dp-ink)] cursor-pointer transition"
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Card 3: Islamic & World Religions */}
+          <button
+            type="button"
+            onClick={() => onNavigate('religions')}
+            className="tile-3d text-left p-5 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] hover:border-[var(--dp-accent)] group cursor-pointer flex flex-col justify-between gap-3 min-h-[152px]"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <Icon3D icon={Landmark} tone="olive" size="md" />
+              <ArrowRight className="w-4 h-4 text-[var(--dp-accent)] shrink-0 mt-1 group-hover:translate-x-1 transition" />
+            </div>
+            <div className="space-y-1">
+              <div className="font-serif-bn font-bold text-base sm:text-lg text-[var(--dp-heading)] leading-snug">
+                ইসলামিক ও বিশ্বধর্ম
+              </div>
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="text-[var(--dp-muted)] truncate">ইসলামিক বই ও ধর্মীয় নোট</span>
+                <span className="font-semibold text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)] tabular-nums shrink-0">
+                  {islamicCount + stories.filter((s) => s.kind === 'religion').length}টি সংগ্রহ
+                </span>
+              </div>
+            </div>
+          </button>
+
+          {/* Card 4: Magazine & Literature (auto-opens magazine panel inside Library) */}
+          <button
+            type="button"
+            onClick={() => (onOpenLibraryPanel ? onOpenLibraryPanel('mag') : onNavigate('library'))}
+            className="tile-3d text-left p-5 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface)] hover:border-[var(--dp-accent)] group cursor-pointer flex flex-col justify-between gap-3 min-h-[152px]"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <Icon3D icon={Compass} tone="indigo" size="md" />
+              <ArrowRight className="w-4 h-4 text-[var(--dp-accent)] shrink-0 mt-1 group-hover:translate-x-1 transition" />
+            </div>
+            <div className="space-y-1">
+              <div className="font-serif-bn font-bold text-base sm:text-lg text-[var(--dp-heading)] leading-snug">
+                ম্যাগাজিন ও সাহিত্য
+              </div>
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="text-[var(--dp-muted)] truncate">সাহিত্য ম্যাগাজিন ও সংখ্যা</span>
+                <span className="font-semibold text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)] tabular-nums shrink-0">
+                  {magCount > 0 ? `${magCount}টি সংখ্যা` : 'সব দেখুন'}
+                </span>
+              </div>
+            </div>
+          </button>
         </div>
       </section>
 
@@ -541,13 +637,13 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
                         />
                       </div>
                     </button>
-                    <span className="px-2.5 py-1.5 rounded-xl bg-black/25 backdrop-blur-xs text-right tabular-nums leading-tight">
-                      <small className="block text-[9px] opacity-85">দাম</small>
+                    <span className="mt-10 px-2.5 py-1.5 rounded-xl bg-black/28 backdrop-blur-xs text-right tabular-nums leading-tight">
+                      <small className="block text-[9px] opacity-90">দাম</small>
                       <b className="text-sm font-bold">
                         {book.price > 0 ? `৳ ${book.price}` : 'ফ্রি'}
                       </b>
                       {book.originalPrice && book.originalPrice > book.price && (
-                        <s className="block text-[10px] opacity-75">৳ {book.originalPrice}</s>
+                        <s className="block text-[10px] opacity-80">৳ {book.originalPrice}</s>
                       )}
                     </span>
                   </div>
@@ -669,27 +765,58 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
             <UserCheck className="w-4 h-4 text-[var(--dp-accent)]" />
             <span>সম্পূর্ণ পরিচিতি</span>
           </button>
-          {isSafeHttpUrl(settings.facebookUrl) && (
-            <a
-              href={settings.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-2.5 rounded-xl border border-[var(--dp-border)] hover:border-[var(--dp-accent)] transition"
-              aria-label="Facebook"
-            >
-              <Globe className="w-4 h-4 text-[var(--dp-heading)]" />
-            </a>
-          )}
-          {isSafeHttpUrl(settings.youtubeUrl) && (
-            <a
-              href={settings.youtubeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-2.5 rounded-xl border border-[var(--dp-border)] hover:border-[var(--dp-accent)] transition"
-              aria-label="YouTube"
-            >
-              <PlayCircle className="w-4 h-4 text-[var(--dp-heading)]" />
-            </a>
+          {founderLinks.filter((l) => isSafeFounderLinkUrl(l.url)).length > 0 ? (
+            founderLinks
+              .filter((l) => isSafeFounderLinkUrl(l.url))
+              .slice(0, 3)
+              .map((l) => {
+                const isMail = l.url.toLowerCase().startsWith('mailto:');
+                const isYt = /youtube\.com|youtu\.be/i.test(l.url) || /youtube|ইউটিউব/i.test(l.label);
+                return (
+                  <a
+                    key={l.id}
+                    href={l.url}
+                    target={isMail ? undefined : '_blank'}
+                    rel={isMail ? undefined : 'noopener noreferrer'}
+                    className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-[var(--dp-border)] hover:border-[var(--dp-accent)] text-xs font-semibold text-[var(--dp-heading)] transition whitespace-nowrap"
+                    title={l.label}
+                  >
+                    {isMail ? (
+                      <Mail className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+                    ) : isYt ? (
+                      <PlayCircle className="w-3.5 h-3.5 text-rose-600" />
+                    ) : (
+                      <Globe className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+                    )}
+                    <span className="max-w-[96px] truncate">{l.label}</span>
+                  </a>
+                );
+              })
+          ) : (
+            <>
+              {isSafeHttpUrl(settings.facebookUrl) && (
+                <a
+                  href={settings.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-2.5 rounded-xl border border-[var(--dp-border)] hover:border-[var(--dp-accent)] transition"
+                  aria-label="Facebook"
+                >
+                  <Globe className="w-4 h-4 text-[var(--dp-heading)]" />
+                </a>
+              )}
+              {isSafeHttpUrl(settings.youtubeUrl) && (
+                <a
+                  href={settings.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-2.5 rounded-xl border border-[var(--dp-border)] hover:border-[var(--dp-accent)] transition"
+                  aria-label="YouTube"
+                >
+                  <PlayCircle className="w-4 h-4 text-[var(--dp-heading)]" />
+                </a>
+              )}
+            </>
           )}
         </div>
       </section>
@@ -982,130 +1109,32 @@ export const HeroAndProfile: React.FC<HeroAndProfileProps> = ({
       })()}
       </div>
 
-      {/* Founder Author Profile Modal (with Author's Published Books) */}
+      {/* Founder Author Profile Modal (International Facebook / LinkedIn-style Profile) */}
       {profileOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
           onClick={() => setProfileOpen(false)}
         >
           <div
-            className="max-w-xl w-full max-h-[88vh] overflow-y-auto rounded-3xl border border-[var(--dp-border)] bg-[var(--dp-surface)] p-6 space-y-5 shadow-2xl relative"
+            className="max-w-4xl w-full max-h-[92vh] overflow-y-auto rounded-3xl shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              aria-label="পরিচিতি বন্ধ করুন"
-              onClick={() => setProfileOpen(false)}
-              className="absolute top-4 right-4 p-2 rounded-xl hover:bg-[var(--dp-surface-alt)] cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-4">
-              <img
-                key={`avatar-modal-${settings.assetVersion}`}
-                src={avatarSrc || '/mamar-boi-logo.jpg'}
-                alt={settings.authorName}
-                className="w-20 h-20 rounded-2xl object-cover border-2 border-[var(--dp-accent)] shadow-md"
-              />
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <h3 className="font-serif-bn text-xl font-bold text-[var(--dp-heading)]">
-                    {settings.authorName}
-                  </h3>
-                  <VerifiedTick size={18} />
-                </div>
-                <p className="text-xs text-[var(--dp-muted)] mt-1">{settings.authorTitle}</p>
-              </div>
-            </div>
-
-            <p className="text-sm leading-relaxed text-[var(--dp-ink)] whitespace-pre-line">
-              {settings.authorBio}
-            </p>
-
-            {(() => {
-              const founderBooks = findBooksByAuthor(settings.authorName, books);
-              if (founderBooks.length === 0) return null;
-              return (
-                <div className="space-y-2.5 pt-2 border-t border-[var(--dp-border)]">
-                  <div className="text-xs font-bold text-[var(--dp-heading)] tabular-nums">
-                    প্রকাশিত বইসমূহ ({founderBooks.length}টি)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {founderBooks.map((fb) => (
-                      <button
-                        key={`fbook-${fb.id}`}
-                        type="button"
-                        onClick={() => {
-                          setProfileOpen(false);
-                          onOpenBook(fb);
-                        }}
-                        className="tile-3d text-left p-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] hover:border-[var(--dp-accent)] flex items-center gap-2.5 cursor-pointer"
-                      >
-                        <img
-                          src={resolveBookCover(fb)}
-                          alt={fb.title}
-                          className="w-10 h-14 rounded object-cover shrink-0 shadow"
-                        />
-                        <div className="min-w-0">
-                          <div className="font-serif-bn font-bold text-xs line-clamp-1">
-                            {fb.title}
-                          </div>
-                          <div className="text-[11px] font-bold text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)] tabular-nums">
-                            {fb.price > 0 ? `৳ ${fb.price}` : 'বিনামূল্যে'}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="grid grid-cols-2 gap-2.5 pt-2">
-              {isSafeHttpUrl(settings.facebookUrl) && (
-                <a
-                  href={settings.facebookUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-[var(--dp-border)] text-xs font-semibold hover:bg-[var(--dp-surface-alt)]"
-                >
-                  <Globe className="w-4 h-4 text-[var(--dp-heading)]" />
-                  <span>ফেসবুক পেজ</span>
-                </a>
-              )}
-              {isSafeHttpUrl(settings.youtubeUrl) && (
-                <a
-                  href={settings.youtubeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-[var(--dp-border)] text-xs font-semibold hover:bg-[var(--dp-surface-alt)]"
-                >
-                  <PlayCircle className="w-4 h-4 text-[var(--dp-heading)]" />
-                  <span>ইউটিউব চ্যানেল</span>
-                </a>
-              )}
-              {settings.whatsappNumber && (
-                <a
-                  href={`https://wa.me/${sanitizeWhatsappNumber(settings.whatsappNumber)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-[var(--dp-border)] text-xs font-semibold hover:bg-[var(--dp-surface-alt)]"
-                >
-                  <MessageCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                  <span>হোয়াটসঅ্যাপ</span>
-                </a>
-              )}
-              {settings.email && (
-                <a
-                  href={`mailto:${settings.email}`}
-                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-[var(--dp-border)] text-xs font-semibold hover:bg-[var(--dp-surface-alt)]"
-                >
-                  <Mail className="w-4 h-4 text-[var(--dp-accent)]" />
-                  <span>ইমেইল</span>
-                </a>
-              )}
-            </div>
+            <FounderProfileView
+              isModal
+              founderProfile={founderProfile}
+              founderLinks={founderLinks}
+              founderPosts={founderPosts}
+              books={books}
+              settings={settings}
+              sbSettings={sbSettings}
+              user={user}
+              onRequestSignIn={onRequestSignIn}
+              onSelectBook={(bk) => {
+                setProfileOpen(false);
+                onOpenBook(bk);
+              }}
+              onClose={() => setProfileOpen(false)}
+            />
           </div>
         </div>
       )}

@@ -44,6 +44,7 @@ import { User } from '../lib/firebase';
 import { EngagementTargetType } from '../lib/engagement';
 import { Icon3D, VerifiedAuthor, VerifiedTick } from './Icon3D';
 import { EngagementBar } from './EngagementBar';
+import { FounderProfileView } from './FounderProfileView';
 
 export type ClassicPanelId =
   | null
@@ -199,7 +200,6 @@ export const ClassicLibraryPanels: React.FC<ClassicLibraryPanelsProps> = ({
     body: string;
     image?: string;
   } | null>(null);
-  const [founderBookIdx, setFounderBookIdx] = useState(0);
 
   if (!activePanel) return null;
 
@@ -281,19 +281,6 @@ export const ClassicLibraryPanels: React.FC<ClassicLibraryPanelsProps> = ({
       window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     }
   };
-
-  // Founder synthesized profile + books (classic founderView parity)
-  const founderName = founderProfile?.name || settings.authorName || 'শাহ সাব্বির';
-  const founderDesig = founderProfile?.designation || settings.authorTitle || 'লেখক, কবি ও প্রতিষ্ঠাতা';
-  const founderDesigEn = founderProfile?.designation_en || 'Founder, MAMAR BOI';
-  const founderPhoto = founderProfile?.photo_url || settings.authorAvatarUrl || '/mamar-boi-logo.jpg';
-  const founderCover = founderProfile?.cover_url || settings.heroBannerUrl;
-  const founderBio = founderProfile?.bio || settings.authorBio;
-  const founderBooks = (allBooks.length > 0 ? allBooks : rawBooks.map(mapSupabaseBook)).filter((b) =>
-    b.author.toLowerCase().includes(founderName.trim().toLowerCase()) ||
-    b.author.includes('শাহ সাব্বির')
-  );
-  const activeFounderBook = founderBooks[founderBookIdx % Math.max(1, founderBooks.length)];
 
   return (
     <section className="surface-3d rounded-3xl border border-[var(--dp-accent)]/45 bg-[var(--dp-surface)] p-5 sm:p-7 shadow-lg space-y-6">
@@ -869,275 +856,19 @@ export const ClassicLibraryPanels: React.FC<ClassicLibraryPanelsProps> = ({
         );
       })()}
 
-      {/* FOUNDER FULL 3D EDITORIAL PROFILE ("প্রতিষ্ঠাতা পরিচিতি" — Full Classic founderView Parity!) */}
+      {/* FOUNDER FULL INTERNATIONAL FACEBOOK / LINKEDIN-STYLE PROFILE */}
       {activePanel === 'founder' && (
-        <div className="space-y-6">
-          {/* Hero Header (f2h) */}
-          <div className="surface-3d rounded-3xl border border-[var(--dp-accent)]/40 bg-gradient-to-br from-[#101a36] via-[#172852] to-[#0d152c] text-[#fbf7ee] p-6 sm:p-8 flex flex-col md:flex-row items-center gap-6 shadow-2xl relative overflow-hidden">
-            {founderCover && (
-              <>
-                <img
-                  src={founderCover}
-                  alt=""
-                  className="absolute inset-0 w-full h-full object-cover opacity-15 blur-[2px] scale-105 pointer-events-none"
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#0d152c]/92 via-[#101a36]/82 to-[#172852]/68 pointer-events-none" />
-              </>
-            )}
-            <div className="relative z-10 flex-1 space-y-3 text-center md:text-left">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-bold">
-                <Crown className="w-3.5 h-3.5" />
-                <span>{founderDesigEn}</span>
-              </div>
-              <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
-                <h4 className="font-serif-bn text-3xl sm:text-4xl font-bold text-white">
-                  {founderName}
-                </h4>
-                <VerifiedTick size={22} />
-              </div>
-              <p className="text-sm font-semibold text-[#dfb15b]">{founderDesig}</p>
-              {founderProfile?.short_bio && (
-                <p className="text-sm text-[#fbf7ee]/85 leading-relaxed max-w-2xl">
-                  {founderProfile.short_bio}
-                </p>
-              )}
-
-              {/* Social & External Links */}
-              <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-2">
-                {founderLinks
-                  .filter((l) => isSafeHttpUrl(l.url))
-                  .map((l) => (
-                    <a
-                      key={l.id}
-                      href={l.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-3d inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white"
-                    >
-                      <Globe className="w-3.5 h-3.5 text-[#dfb15b]" />
-                      <span>{l.label}</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  ))}
-                {isSafeHttpUrl(founderProfile?.contact_url || '') && (
-                  <a
-                    href={founderProfile!.contact_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-3d inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 text-[#101a36] text-xs font-bold"
-                  >
-                    <span>যোগাযোগ</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-                {waNumber && (
-                  <a
-                    href={`https://wa.me/${waNumber}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-3d inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>WhatsApp</span>
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="relative z-10 shrink-0">
-              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-3xl overflow-hidden border-4 border-[#dfb15b] shadow-2xl transform md:rotate-2">
-                <img src={founderPhoto} alt={founderName} className="w-full h-full object-cover" />
-              </div>
-            </div>
-          </div>
-
-          {/* Welcome Message & Full Founder Bio Band */}
-          {(founderProfile?.message || founderBio) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {founderProfile?.message && (
-                <div className="tile-3d rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-bg)] p-5 space-y-2">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--dp-accent-dark)]">
-                    <Sparkles className="w-4 h-4" />
-                    <span>স্বাগতম ও পাঠকদের প্রতি বার্তা</span>
-                  </div>
-                  <p className="text-sm text-[var(--dp-ink)] leading-relaxed whitespace-pre-line">
-                    {founderProfile.message}
-                  </p>
-                </div>
-              )}
-              {founderBio && (
-                <div className="tile-3d rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-bg)] p-5 space-y-2">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--dp-accent-dark)]">
-                    <Users className="w-4 h-4" />
-                    <span>প্রতিষ্ঠাতার পরিচিতি</span>
-                  </div>
-                  <p className="text-sm text-[var(--dp-ink)] leading-relaxed whitespace-pre-line">
-                    {founderBio}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Vision, Mission, Education & Literary Achievements */}
-          {(founderProfile?.vision ||
-            founderProfile?.mission ||
-            founderProfile?.education ||
-            founderProfile?.interests) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                { label: 'আমাদের ভিশন', text: founderProfile.vision },
-                { label: 'আমাদের মিশন', text: founderProfile.mission },
-                { label: 'শিক্ষা ও পেশাগত পটভূমি', text: founderProfile.education },
-                { label: 'সাহিত্যিক আগ্রহ ও অর্জন', text: founderProfile.interests },
-              ]
-                .filter((blk) => blk.text && blk.text.trim())
-                .map((blk) => (
-                  <div
-                    key={blk.label}
-                    className="tile-3d rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)]/60 p-5 space-y-1.5"
-                  >
-                    <h5 className="font-serif-bn font-bold text-base text-[var(--dp-heading)]">
-                      {blk.label}
-                    </h5>
-                    <p className="text-xs text-[var(--dp-ink)] leading-relaxed whitespace-pre-line">
-                      {blk.text}
-                    </p>
-                  </div>
-                ))}
-            </div>
-          )}
-
-          {/* Founder Spotlight Book + Switchable Books Shelf */}
-          {founderBooks.length > 0 && activeFounderBook && (
-            <div className="surface-3d rounded-3xl border border-[var(--dp-border)] bg-[var(--dp-bg)] p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row items-center gap-5">
-                <button
-                  type="button"
-                  onClick={() => onSelectBook?.(activeFounderBook)}
-                  className="book-3d-wrap shrink-0 cursor-pointer"
-                >
-                  <div className="book-3d w-28 aspect-[2/3] rounded-r-lg overflow-hidden border border-black/20">
-                    <img
-                      src={resolveBookCover(activeFounderBook)}
-                      alt={activeFounderBook.title}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </button>
-                <div className="flex-1 text-center sm:text-left space-y-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--dp-accent-dark)]">
-                    প্রতিষ্ঠাতার প্রকাশিত বই
-                  </span>
-                  <h5 className="font-serif-bn text-xl font-bold text-[var(--dp-heading)]">
-                    {activeFounderBook.title}
-                  </h5>
-                  {activeFounderBook.description && (
-                    <p className="text-xs text-[var(--dp-muted)] line-clamp-3 leading-relaxed">
-                      {activeFounderBook.description}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap justify-center sm:justify-start gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => onSelectBook?.(activeFounderBook)}
-                      className="btn-3d-gold px-4 py-2 rounded-xl text-white text-xs font-bold cursor-pointer"
-                    >
-                      বইটি দেখুন ({activeFounderBook.price > 0 ? `৳ ${activeFounderBook.price}` : 'ফ্রি'})
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {founderBooks.length > 1 && (
-                <div className="flex gap-2.5 overflow-x-auto pb-1 pt-2 border-t border-[var(--dp-border)]">
-                  {founderBooks.map((fb, idx) => (
-                    <button
-                      key={fb.id}
-                      type="button"
-                      onClick={() => setFounderBookIdx(idx)}
-                      className={`shrink-0 w-14 aspect-[2/3] rounded-lg overflow-hidden border-2 cursor-pointer transition ${
-                        idx === founderBookIdx % founderBooks.length
-                          ? 'border-[var(--dp-accent)] scale-105 shadow-md'
-                          : 'border-transparent opacity-70 hover:opacity-100'
-                      }`}
-                      title={fb.title}
-                    >
-                      <img src={resolveBookCover(fb)} alt={fb.title} className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Founder Writings (প্রতিষ্ঠাতার লেখা) */}
-          {founderPosts.length > 0 && (
-            <div className="space-y-3">
-              <h5 className="font-serif-bn text-lg font-bold text-[var(--dp-heading)]">
-                প্রতিষ্ঠাতার লেখা ({founderPosts.length})
-              </h5>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {founderPosts.map((fp) => (
-                  <div
-                    key={fp.id}
-                    className="tile-3d p-4 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-bg)] flex flex-col justify-between gap-3"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPostModal({
-                          targetType: 'story',
-                          targetId: `founder_${fp.id}`,
-                          title: fp.title,
-                          subtitle: `${founderName} • ${fp.category || 'রচনা'}`,
-                          body: fp.body || '',
-                          image: fp.image_url,
-                        })
-                      }
-                      className="text-left w-full space-y-1.5 cursor-pointer"
-                    >
-                      {fp.category && (
-                        <span className="text-[10px] font-bold text-[var(--dp-accent-dark)]">
-                          {fp.category}
-                        </span>
-                      )}
-                      <div className="font-serif-bn font-bold text-base text-[var(--dp-heading)]">
-                        {fp.title}
-                      </div>
-                      {fp.body && (
-                        <p className="text-xs text-[var(--dp-muted)] line-clamp-2">{fp.body}</p>
-                      )}
-                    </button>
-                    <div className="pt-2 border-t border-[var(--dp-border)]/70">
-                      <EngagementBar
-                        targetType="story"
-                        targetId={`founder_${fp.id}`}
-                        title={fp.title}
-                        author={founderName}
-                        summary={fp.body?.slice(0, 140)}
-                        kindLabel={fp.category || 'রচনা'}
-                        user={user}
-                        onRequestSignIn={onRequestSignIn}
-                        variant="compact"
-                        onOpenCommentsExternal={() =>
-                          setPostModal({
-                            targetType: 'story',
-                            targetId: `founder_${fp.id}`,
-                            title: fp.title,
-                            subtitle: `${founderName} • ${fp.category || 'রচনা'}`,
-                            body: fp.body || '',
-                            image: fp.image_url,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <FounderProfileView
+          founderProfile={founderProfile}
+          founderLinks={founderLinks}
+          founderPosts={founderPosts}
+          books={allBooks.length > 0 ? allBooks : rawBooks.map(mapSupabaseBook)}
+          settings={settings}
+          sbSettings={sbSettings}
+          user={user}
+          onRequestSignIn={onRequestSignIn}
+          onSelectBook={onSelectBook}
+        />
       )}
 
       {/* Writer Application & Magazine Submission Forms */}

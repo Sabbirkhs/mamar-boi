@@ -26,7 +26,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export function isVerifiedAdmin(user: User | null): boolean {
   if (!user) return false;
-  return Boolean(user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL);
+  return Boolean(user.email?.toLowerCase() === ADMIN_EMAIL);
 }
 
 export async function signInWithGoogle() {

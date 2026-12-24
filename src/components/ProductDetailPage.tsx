@@ -683,14 +683,23 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               </div>
             ) : (
               <div className="flex flex-wrap gap-2.5 pt-1">
-                {matchingPdf && (
+                {book.price <= 0 || matchingPdf ? (
                   <button
                     type="button"
-                    onClick={() => onOpenPdf(matchingPdf)}
+                    onClick={() => matchingPdf ? onOpenPdf(matchingPdf) : openSampleReaderTab()}
                     className="btn-3d-gold flex-1 min-w-[180px] h-11 px-5 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <FileText className="w-4 h-4" />
-                    <span>অ্যাপের ভেতর ই-বুক / PDF পড়ুন</span>
+                    <span>ফ্রি ডাউনলোড ও অনলাইনে পড়ুন</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleAdd(true)}
+                    className="btn-3d-gold flex-1 min-w-[180px] h-11 px-5 rounded-xl text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <ShoppingCart className="w-4 h-4" />
+                    <span>ই-বুকটি কিনুন</span>
                   </button>
                 )}
                 <button

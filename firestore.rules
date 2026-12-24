@@ -11,7 +11,7 @@ service cloud.firestore {
     function existing() { return resource.data; }
     function isSignedIn() { return request.auth != null; }
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.email == 'sabibirahmed9@gmail.com');
     }
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
@@ -20,7 +20,7 @@ service cloud.firestore {
       return id is string && id.size() == 64 && id.matches('^[a-f0-9]+$');
     }
     function isAdmin() {
-      return isVerified() && (
+      return isSignedIn() && (
         request.auth.token.email == 'sabibirahmed9@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );

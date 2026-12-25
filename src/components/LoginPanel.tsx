@@ -20,6 +20,7 @@ import { classifyLoginIdentifier } from '../lib/authErrors';
 interface LoginPanelProps {
   variant?: 'account' | 'admin' | 'modal';
   currentEmail?: string | null;
+  sbEmail?: string | null;
   onGoogleSignIn: () => void | Promise<unknown>;
   onGoogleSignOut?: () => void | Promise<unknown>;
   onClose?: () => void;
@@ -67,6 +68,7 @@ const GoogleGMark: React.FC = () => (
 export const LoginPanel: React.FC<LoginPanelProps> = ({
   variant = 'account',
   currentEmail,
+  sbEmail,
   onGoogleSignIn,
   onGoogleSignOut,
   onClose,
@@ -93,6 +95,10 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
 
   const isAdminGate = variant === 'admin';
   const wrongAccountSignedIn = isAdminGate && Boolean(currentEmail);
+  const sbAdminSignedIn =
+    isAdminGate &&
+    !currentEmail &&
+    Boolean(sbEmail && sbEmail.trim().toLowerCase() === ADMIN_EMAIL);
   const identifierType = classifyLoginIdentifier(emailValue);
   const isPhoneTyped = identifierType === 'phone';
   const anyBusy = busy || googleBusy;
@@ -144,6 +150,8 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
               {isAdminGate
                 ? wrongAccountSignedIn
                   ? `আপনি বর্তমানে ${currentEmail} অ্যাকাউন্টে আছেন। অ্যাডমিন প্যানেল খুলতে ${ADMIN_EMAIL} দিয়ে লগইন করুন।`
+                  : sbAdminSignedIn
+                  ? `আপনি ইমেইল অ্যাকাউন্ট (${sbEmail}) দিয়ে লগইন আছেন। লাইভ অ্যাডমিন প্যানেল ও ডাটাবেস নিয়ন্ত্রণের জন্য নিচের Google বাটনে এক ক্লিকে লগইন করুন।`
                   : `অনুমোদিত অ্যাডমিন অ্যাকাউন্ট (${ADMIN_EMAIL}) দিয়ে প্রবেশ করুন — সাথে সাথেই অ্যাডমিন প্যানেল খুলে যাবে।`
                 : 'দ্রুত অর্ডার, ই-বুক ডাউনলোড এবং পছন্দের বই সংরক্ষণ করতে লগইন করুন।'}
             </p>
@@ -377,8 +385,15 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
           </div>
 
           {isAdminGate && (
-            <div className="p-3 rounded-xl bg-[#fbf7ee] dark:bg-[#0c1324] border border-[var(--dp-border)] text-[11px] text-[#5f6678] dark:text-slate-300 leading-relaxed">
-              অ্যাডমিন প্যানেলে প্রবেশের জন্য অবশ্যই <strong>{ADMIN_EMAIL}</strong> Google অ্যাকাউন্ট দিয়ে লগইন করতে হবে।
+            <div className="p-3 rounded-xl bg-[#fbf7ee] dark:bg-[#0c1324] border border-[var(--dp-border)] text-[11px] text-[#5f6678] dark:text-slate-300 leading-relaxed space-y-1.5">
+              <div>
+                অ্যাডমিন প্যানেলে প্রবেশ ও ডাটাবেস সেভ করার জন্য অবশ্যই <strong>{ADMIN_EMAIL}</strong> Google অ্যাকাউন্ট দিয়ে লগইন করতে হবে।
+              </div>
+              {sbAdminSignedIn && (
+                <div className="text-amber-800 dark:text-amber-300 font-semibold">
+                  ইমেইল/পাসওয়ার্ড দিয়ে লগইন থাকলে অ্যাডমিন সেভ পারমিশন পাওয়া যায় না — উপরের Google বাটনে ক্লিক করুন।
+                </div>
+              )}
             </div>
           )}
 

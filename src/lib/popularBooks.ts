@@ -115,9 +115,19 @@ export function sanitizeSiteSettingsForFirestore(next: SiteSettings): Record<str
   const clean: Record<string, unknown> = {};
   for (const key of ALLOWED_SETTINGS_KEYS) {
     const val = next[key];
-    if (val !== undefined) {
-      clean[key] = val;
+    if (val === undefined || val === null) continue;
+    if (key === 'popularBookIds' || key === 'showcaseBookIds' || key === 'heroStoryIds') {
+      if (Array.isArray(val)) {
+        clean[key] = val.filter((x): x is string => typeof x === 'string' && x.length > 0);
+      }
+      continue;
     }
+    if (key === 'dhakaDeliveryFee' || key === 'outsideDhakaDeliveryFee' || key === 'assetVersion') {
+      const n = Number(val);
+      if (Number.isFinite(n)) clean[key] = n;
+      continue;
+    }
+    clean[key] = val;
   }
   if (typeof clean.authorName !== 'string' || !clean.authorName.trim()) {
     clean.authorName = 'শাহ সাব্বির';

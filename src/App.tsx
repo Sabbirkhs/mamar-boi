@@ -52,6 +52,7 @@ import {
 import { applyListOverrides, loadAdminOverrides } from './lib/adminOverrides';
 import { resolveFounderLinks } from './lib/founderLinks';
 import { mapAuthErrorToBengali } from './lib/authErrors';
+import { getSavedSbSession } from './lib/supabaseAuth';
 import { Navbar } from './components/Navbar';
 import { HeroAndProfile } from './components/HeroAndProfile';
 import { BookshelfAndShop } from './components/BookshelfAndShop';
@@ -107,6 +108,9 @@ function getInitialSection(): ActiveSection {
 export function AppContent() {
   const [activeSection, setActiveSection] = useState<ActiveSection>(getInitialSection);
   const [user, setUser] = useState<User | null>(auth.currentUser);
+  const [sbUserEmail, setSbUserEmail] = useState<string>(
+    () => getSavedSbSession()?.user?.email || ''
+  );
   const [themeId, setThemeId] = useState<string>(() => getSavedMbTheme());
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -219,10 +223,17 @@ export function AppContent() {
     const unsubAuth = onAuthStateChanged(auth, (u) => {
       setUser(u);
     });
+    const syncSbEmail = () => {
+      setSbUserEmail(getSavedSbSession()?.user?.email || '');
+    };
+    window.addEventListener('mb:sb-auth-change', syncSbEmail);
+    window.addEventListener('storage', syncSbEmail);
     const unsubQuota = onQuotaStatusChange(setQuotaNotice);
     testConnection();
     return () => {
       unsubAuth();
+      window.removeEventListener('mb:sb-auth-change', syncSbEmail);
+      window.removeEventListener('storage', syncSbEmail);
       unsubQuota();
     };
   }, []);
@@ -400,6 +411,7 @@ export function AppContent() {
         themeId={themeId}
         onSelectTheme={setThemeId}
         user={user}
+        sbUserEmail={sbUserEmail}
         isAdmin={isAdmin}
         onSignIn={handleGoogleSignIn}
         onSignOut={() => signOutUser().catch(() => {})}
@@ -638,6 +650,7 @@ export function AppContent() {
             {activeSection === 'admin' && (
               <AdminPanel
                 user={user}
+                sbUserEmail={sbUserEmail}
                 settings={settings}
                 sbSettings={sbSettings}
                 stories={stories}

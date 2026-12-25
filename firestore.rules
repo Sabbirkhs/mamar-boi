@@ -13,7 +13,10 @@ service cloud.firestore {
     function isVerified() {
       return isSignedIn() && (
         request.auth.token.email_verified == true ||
-        (request.auth.token.email is string && request.auth.token.email.lower() == 'sabibirahmed9@gmail.com')
+        ('email' in request.auth.token && request.auth.token.email is string && (
+          request.auth.token.email == 'sabibirahmed9@gmail.com' ||
+          request.auth.token.email.lower() == 'sabibirahmed9@gmail.com'
+        ))
       );
     }
     function isValidId(id) {
@@ -24,7 +27,10 @@ service cloud.firestore {
     }
     function isAdmin() {
       return isSignedIn() && (
-        (request.auth.token.email is string && request.auth.token.email.lower() == 'sabibirahmed9@gmail.com') ||
+        ('email' in request.auth.token && request.auth.token.email is string && (
+          request.auth.token.email == 'sabibirahmed9@gmail.com' ||
+          request.auth.token.email.lower() == 'sabibirahmed9@gmail.com'
+        )) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -61,14 +67,14 @@ service cloud.firestore {
         ])
         && isStr(data.authorName, 1, 120)
         && isOptStr(data, 'authorTitle', 200)
-        && isOptStr(data, 'authorBio', 3000)
+        && isOptStr(data, 'authorBio', 5000)
         && (!('authorVerified' in data) || data.authorVerified is bool)
         && (!('verifiedAuthor' in data) || data.verifiedAuthor is bool)
         && isOptStr(data, 'authorPhotoUrl', 500000)
         && isOptStr(data, 'authorAvatarUrl', 500000)
         && isOptStr(data, 'heroBannerUrl', 500000)
         && isOptStr(data, 'heroTitle', 200)
-        && isOptStr(data, 'heroSubtitle', 600)
+        && isOptStr(data, 'heroSubtitle', 1000)
         && isOptStr(data, 'facebookUrl', 512)
         && isOptStr(data, 'youtubeUrl', 512)
         && isOptStr(data, 'email', 160)
@@ -529,37 +535,43 @@ service cloud.firestore {
         && isStr(data.body, 1, 150000)
         && isOptStr(data, 'coverUrl', 500000)
         && data.status in ['draft', 'pending', 'approved', 'rejected']
-        && isOptStr(data, 'adminNote', 500)
+        && isOptStr(data, 'adminNote', 1000)
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
 
     match /writer_submissions/{subId} {
       allow get: if isValidId(subId) && (
+        isAdmin() ||
         existing().status == 'approved' ||
-        (isVerified() && (isAdmin() || existing().userUid == request.auth.uid))
+        (isVerified() && existing().userUid == request.auth.uid)
       );
       allow list: if (
+        isAdmin() ||
         existing().status == 'approved' ||
-        (isVerified() && (isAdmin() || existing().userUid == request.auth.uid))
+        (isVerified() && existing().userUid == request.auth.uid)
       );
       allow create: if isValidId(subId) && isVerified() && isValidWriterSubmission(incoming())
         && incoming().userUid == request.auth.uid
         && incoming().status in ['draft', 'pending']
         && incoming().createdAt == request.time;
-      allow update: if isValidId(subId) && isVerified() && isValidWriterSubmission(incoming())
-        && incoming().userUid == existing().userUid
-        && incoming().createdAt == existing().createdAt
-        && (
-          isAdmin() ||
-          (existing().userUid == request.auth.uid
-            && existing().status in ['draft', 'pending']
-            && incoming().status in ['draft', 'pending']
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'authorName', 'title', 'kind', 'target', 'category', 'excerpt', 'body', 'coverUrl', 'status', 'updatedAt'
-            ]))
-        );
-      allow delete: if isValidId(subId) && isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow update: if isValidId(subId) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+          && incoming().status in ['draft', 'pending', 'approved', 'rejected']) ||
+        (isVerified() && isValidWriterSubmission(incoming())
+          && incoming().userUid == existing().userUid
+          && incoming().createdAt == existing().createdAt
+          && (
+            isAdmin() ||
+            (existing().userUid == request.auth.uid
+              && existing().status in ['draft', 'pending']
+              && incoming().status in ['draft', 'pending']
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'authorName', 'title', 'kind', 'target', 'category', 'excerpt', 'body', 'coverUrl', 'status', 'updatedAt'
+              ]))
+          ))
+      );
+      allow delete: if isValidId(subId) && (isAdmin() || (isVerified() && existing().userUid == request.auth.uid));
     }
 
     // Author Studio: Verified Author Applications
@@ -575,22 +587,26 @@ service cloud.firestore {
         && isOptStr(data, 'sampleTitle', 240)
         && isOptStr(data, 'contactUrl', 1024)
         && data.status in ['pending', 'approved', 'rejected']
-        && isOptStr(data, 'adminNote', 500)
+        && isOptStr(data, 'adminNote', 1000)
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
 
     match /author_applications/{appId} {
-      allow get: if isValidId(appId) && isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
-      allow list: if isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow get: if isValidId(appId) && (isAdmin() || (isVerified() && existing().userUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().userUid == request.auth.uid);
       allow create: if isValidId(appId) && isVerified() && isValidAuthorApplication(incoming())
         && incoming().userUid == request.auth.uid
         && incoming().status == 'pending'
         && incoming().createdAt == request.time;
-      allow update: if isValidId(appId) && isAdmin() && isValidAuthorApplication(incoming())
-        && incoming().userUid == existing().userUid
-        && incoming().createdAt == existing().createdAt;
-      allow delete: if isValidId(appId) && isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow update: if isValidId(appId) && isAdmin() && (
+        (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+          && incoming().status in ['pending', 'approved', 'rejected']) ||
+        (isValidAuthorApplication(incoming())
+          && incoming().userUid == existing().userUid
+          && incoming().createdAt == existing().createdAt)
+      );
+      allow delete: if isValidId(appId) && (isAdmin() || (isVerified() && existing().userUid == request.auth.uid));
     }
 
     // Shop Orders (PII isolated to owner or admin)
@@ -615,8 +631,8 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow get: if isValidId(orderId) && isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
-      allow list: if isVerified() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow get: if isValidId(orderId) && (isAdmin() || (isVerified() && existing().userUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().userUid == request.auth.uid);
       allow create: if isValidId(orderId) && isVerified() && isValidOrder(incoming())
         && incoming().userUid == request.auth.uid
         && incoming().status == 'pending';
@@ -644,15 +660,18 @@ service cloud.firestore {
         && isOptStr(data, 'status', 40)
         && isOptNum(data, 'amount')
         && (!('extra' in data) || data.extra is map)
-        && isOptNum(data, 'createdAt')
-        && isOptNum(data, 'updatedAt');
+        && (!('createdAt' in data) || data.createdAt is number || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt == request.time);
     }
 
     match /admin_records/{recordId} {
       allow get: if isValidId(recordId) && isAdmin();
       allow list: if isAdmin();
       allow create: if isValidId(recordId) && isAdmin() && isValidAdminRecord(incoming());
-      allow update: if isValidId(recordId) && isAdmin() && isValidAdminRecord(incoming());
+      allow update: if isValidId(recordId) && isAdmin() && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+        isValidAdminRecord(incoming())
+      );
       allow delete: if isValidId(recordId) && isAdmin();
     }
 
@@ -665,7 +684,7 @@ service cloud.firestore {
           'book', 'author', 'writer', 'contrib', 'joint', 'audio',
           'testimonial', 'promo', 'blog', 'exchange', 'founder'
         ]
-        && isStr(data.targetId, 1, 100)
+        && isStr(data.targetId, 1, 128)
         && (!('deleted' in data) || data.deleted is bool)
         && (!('data' in data) || data.data is map)
         && (data.updatedAt is number || data.updatedAt == request.time);

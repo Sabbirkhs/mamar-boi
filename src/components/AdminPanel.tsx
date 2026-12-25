@@ -53,7 +53,7 @@ import {
   Story,
   VideoItem,
 } from '../types/dhushor';
-import { db, isVerifiedAdmin, User } from '../lib/firebase';
+import { auth, db, isVerifiedAdmin, User } from '../lib/firebase';
 import { DEFAULT_SITE_SETTINGS } from '../lib/defaults';
 import { uploadImageAsset, uploadPdfAsset } from '../lib/mediaUpload';
 import { renderAiCoverBlob } from '../lib/canvasExport';
@@ -95,6 +95,7 @@ import { Icon3D, Icon3DTone, VerifiedAuthor } from './Icon3D';
 
 interface AdminPanelProps {
   user: User | null;
+  sbUserEmail?: string;
   settings: SiteSettings;
   sbSettings?: SupabaseSiteSettings;
   stories: Story[];
@@ -144,6 +145,7 @@ type AdminTab =
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   user,
+  sbUserEmail = '',
   settings,
   sbSettings,
   stories,
@@ -300,6 +302,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <LoginPanel
           variant="admin"
           currentEmail={user?.email}
+          sbEmail={sbUserEmail}
           onGoogleSignIn={() => onGoogleSignIn?.()}
           onGoogleSignOut={onGoogleSignOut}
           googleBusy={googleBusy}
@@ -319,19 +322,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const fail = (err: unknown, fallback: string) => {
     setStatusMsg('');
-    setErrorMsg(err instanceof Error ? err.message : fallback);
+    const raw = err instanceof Error ? err.message : fallback;
+    if (/permission|insufficient/i.test(raw)) {
+      const currentEmail = auth.currentUser?.email || 'লগইন নেই';
+      const verified = auth.currentUser?.emailVerified ? 'verified' : 'unverified';
+      setErrorMsg(
+        `${fallback}: Missing or insufficient permissions. (অ্যাকাউন্ট: ${currentEmail}, ${verified})। অনুগ্রহ করে লগআউট করে পুনরায় sabibirahmed9@gmail.com Google অ্যাকাউন্ট দিয়ে লগইন করুন।`
+      );
+      return;
+    }
+    setErrorMsg(raw);
   };
 
   const saveSettings = async (next: SiteSettings, msg = 'সেটিংস সেভ ও লাইভ আপডেট হয়েছে!') => {
     setBusy(true);
     try {
       const payload: SiteSettings = {
+        ...DEFAULT_SITE_SETTINGS,
+        ...settings,
         ...next,
-        assetVersion: (next.assetVersion || 1) + 1,
+        assetVersion: (next.assetVersion || settings.assetVersion || 1) + 1,
         updatedAt: Date.now(),
       };
       const cleanPayload = sanitizeSiteSettingsForFirestore(payload);
-      await setDoc(doc(db, 'site_settings', 'main'), cleanPayload, { merge: true });
+      await setDoc(doc(db, 'site_settings', 'main'), cleanPayload);
       invalidateCache('doc_site_settings_main');
       setSettingsDirty(false);
       setSettingsForm(payload);
@@ -498,8 +512,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         };
         await setDoc(
           doc(db, 'site_settings', 'main'),
-          sanitizeSiteSettingsForFirestore(nextSettings),
-          { merge: true }
+          sanitizeSiteSettingsForFirestore({ ...DEFAULT_SITE_SETTINGS, ...nextSettings })
         );
         invalidateCache('doc_site_settings_main');
         onSettingsUpdated(nextSettings);
@@ -836,8 +849,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       };
       await setDoc(
         doc(db, 'site_settings', 'main'),
-        sanitizeSiteSettingsForFirestore(nextSettings),
-        { merge: true }
+        sanitizeSiteSettingsForFirestore({ ...DEFAULT_SITE_SETTINGS, ...nextSettings })
       );
       invalidateCache('doc_site_settings_main');
       setSettingsForm(nextSettings);
@@ -884,8 +896,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       };
       await setDoc(
         doc(db, 'site_settings', 'main'),
-        sanitizeSiteSettingsForFirestore(nextSettings),
-        { merge: true }
+        sanitizeSiteSettingsForFirestore({ ...DEFAULT_SITE_SETTINGS, ...nextSettings })
       );
       invalidateCache('doc_site_settings_main');
       setSettingsForm(nextSettings);
@@ -919,8 +930,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       };
       await setDoc(
         doc(db, 'site_settings', 'main'),
-        sanitizeSiteSettingsForFirestore(nextSettings),
-        { merge: true }
+        sanitizeSiteSettingsForFirestore({ ...DEFAULT_SITE_SETTINGS, ...nextSettings })
       );
       invalidateCache('doc_site_settings_main');
       setSettingsForm(nextSettings);

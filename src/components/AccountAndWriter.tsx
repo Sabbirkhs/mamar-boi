@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { ActiveSection, Book, OrderItem, PdfItem, SiteSettings } from '../types/dhushor';
-import { db, isVerifiedAdmin, User } from '../lib/firebase';
+import { ADMIN_EMAIL, db, isVerifiedAdmin, User } from '../lib/firebase';
 import { LoginPanel } from './LoginPanel';
 import {
   AUTHOR_APP_STATUS_LABEL,
@@ -565,22 +565,26 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
     e.preventDefault();
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       if (sbAuthMode === 'login') {
         const s = await sbSignIn(sbEmail, sbPass);
         setSbSession(s);
         await loadSbData(s);
         setShowSbAuthBox(false);
-        showOk('আগের মামার বই অ্যাকাউন্ট সফলভাবে যুক্ত হয়েছে!');
+        showOk('মামার বই অ্যাকাউন্টে সফলভাবে লগইন হয়েছে!');
       } else {
         const res = await sbSignUp(sbEmail, sbPass, sbNameInput);
         if (res.session) {
           setSbSession(res.session);
           await loadSbData(res.session);
           setShowSbAuthBox(false);
-          showOk('নতুন মামার বই অ্যাকাউন্ট তৈরি ও যুক্ত হয়েছে!');
+          showOk('নতুন মামার বই অ্যাকাউন্ট তৈরি ও লগইন সম্পন্ন হয়েছে!');
         } else {
-          showOk('ইমেইলে কনফার্মেশন লিংক পাঠানো হয়েছে — ভেরিফাই করে লগইন করুন।');
+          setSbAuthMode('login');
+          showOk(
+            'অ্যাকাউন্ট তৈরি হয়েছে! আপনার ইমেইলের Inbox অথবা Spam ফোল্ডারে পাঠানো কনফার্মেশন লিংকে ক্লিক করে তারপর এখানে লগইন করুন।'
+          );
         }
       }
       setSbPass('');
@@ -958,6 +962,54 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
   const displayName =
     profName || sbProfile?.full_name || user?.displayName || sbSession?.user.email?.split('@')[0] || 'আমার অ্যাকাউন্ট';
 
+  const sbIsAdminEmail =
+    Boolean(sbSession?.user?.email && sbSession.user.email.toLowerCase() === ADMIN_EMAIL);
+
+  if (!user && !sbSession) {
+    return (
+      <div className="max-w-4xl mx-auto py-4 sm:py-8 space-y-4">
+        <div className="flex items-center justify-between gap-3 max-w-[460px] mx-auto">
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--dp-muted)] hover:text-[var(--dp-heading)] cursor-pointer transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>হোম পেজে ফিরুন</span>
+          </button>
+          <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)]">
+            {mode === 'writer' ? 'লেখক স্টুডিও লগইন' : 'মামার বই অ্যাকাউন্ট'}
+          </span>
+        </div>
+
+        <LoginPanel
+          variant="account"
+          onGoogleSignIn={onGoogleSignIn}
+          enableEmailAuth
+          emailMode={sbAuthMode}
+          onEmailModeChange={setSbAuthMode}
+          emailValue={sbEmail}
+          onEmailChange={setSbEmail}
+          passwordValue={sbPass}
+          onPasswordChange={setSbPass}
+          nameValue={sbNameInput}
+          onNameChange={setSbNameInput}
+          onEmailSubmit={handleSbAuthSubmit}
+          busy={busy}
+          googleBusy={googleBusy}
+          errorMsg={error || authError}
+          noticeMsg={notice}
+          suggestPopupHelp={Boolean(authError && authPopupHelp)}
+          suggestDomainHelp={Boolean(authError && authDomainHelp)}
+          onClearError={() => {
+            setError('');
+            onClearAuthError?.();
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header Identity Card */}
@@ -1004,7 +1056,7 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
             </button>
           )}
 
-          {(isGoogleAdmin || sbRoles.isAdmin) && (
+          {(isGoogleAdmin || sbRoles.isAdmin || sbIsAdminEmail) && (
             <button
               type="button"
               onClick={() => onNavigate('admin')}
@@ -1021,14 +1073,14 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
             className="tile-3d inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-xs font-semibold cursor-pointer hover:border-[var(--dp-accent)]"
           >
             <LogIn className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
-            <span>{sbSession ? 'ইমেইল অ্যাকাউন্ট' : 'আগের অ্যাকাউন্ট যুক্ত করুন'}</span>
+            <span>{sbSession ? 'ইমেইল অ্যাকাউন্ট' : 'ইমেইল অ্যাকাউন্ট যুক্ত করুন'}</span>
           </button>
 
           {user && (
             <button
               type="button"
               onClick={onGoogleSignOut}
-              className="tile-3d inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface)] text-xs font-semibold hover:bg-[var(--dp-surface-alt)] cursor-pointer"
+              className="tile-3d inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface)] text-xs font-semibold hover:bg-[var(--dp-surface-alt)] cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>লগআউট</span>
@@ -1037,36 +1089,32 @@ export const AccountAndWriter: React.FC<AccountAndWriterProps> = ({
         </div>
       </section>
 
-      {/* Rokomari-Style E-Commerce Login Screen when neither Google nor Supabase signed in */}
-      {!user && !sbSession && (
-        <LoginPanel
-          variant="account"
-          onGoogleSignIn={onGoogleSignIn}
-          enableEmailAuth
-          emailMode={sbAuthMode}
-          onEmailModeChange={setSbAuthMode}
-          emailValue={sbEmail}
-          onEmailChange={setSbEmail}
-          passwordValue={sbPass}
-          onPasswordChange={setSbPass}
-          nameValue={sbNameInput}
-          onNameChange={setSbNameInput}
-          onEmailSubmit={handleSbAuthSubmit}
-          busy={busy}
-          googleBusy={googleBusy}
-          errorMsg={error || authError}
-          noticeMsg={notice}
-          suggestPopupHelp={Boolean(authError && authPopupHelp)}
-          suggestDomainHelp={Boolean(authError && authDomainHelp)}
-          onClearError={() => {
-            setError('');
-            onClearAuthError?.();
-          }}
-        />
+      {/* One-Click Admin Google Upgrade Banner when signed in via Supabase admin email */}
+      {sbIsAdminEmail && !isGoogleAdmin && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="text-sm font-bold text-[var(--dp-heading)] flex items-center gap-1.5">
+              <Shield className="w-4 h-4 text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)]" />
+              <span>অ্যাডমিন প্যানেল খুলতে এক ক্লিকে Google লগইন করুন</span>
+            </div>
+            <p className="text-xs text-[var(--dp-ink)]/80 leading-relaxed">
+              আপনি ইমেইল ({sbSession?.user.email}) দিয়ে লগইন আছেন। লাইভ ডাটাবেস সেভ ও সম্পূর্ণ অ্যাডমিন প্যানেলের জন্য একই জিমেইল ({ADMIN_EMAIL}) দিয়ে Google লগইন করুন।
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={googleBusy}
+            onClick={() => onGoogleSignIn()}
+            className="btn-3d shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold cursor-pointer disabled:opacity-60"
+          >
+            <Shield className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+            <span>{googleBusy ? 'চালু হচ্ছে...' : 'Google দিয়ে অ্যাডমিন খুলুন'}</span>
+          </button>
+        </div>
       )}
 
-      {/* Connected Supabase Account Box */}
-      {sbSession && showSbAuthBox && (
+      {/* Connected / Link Supabase Email Account Box */}
+      {showSbAuthBox && (
         <div className="surface-3d rounded-3xl border border-[var(--dp-border)] bg-[var(--dp-surface)] p-5 space-y-4">
           {sbSession ? (
             <div className="flex flex-wrap items-center justify-between gap-3">

@@ -4,6 +4,8 @@
  * No secrets or service-role keys are ever stored in client code.
  */
 
+import { mapSupabaseAuthErrorToBengali } from './authErrors';
+
 export const SB_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||
   'https://jfofcnevprdoehxqjjth.supabase.co';
@@ -57,6 +59,9 @@ function saveSbSession(session: SupabaseSession | null) {
   try {
     if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
     else localStorage.removeItem(SESSION_KEY);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mb:sb-auth-change'));
+    }
   } catch {
     // ignore storage quota errors
   }
@@ -105,17 +110,21 @@ export async function getValidSbSession(): Promise<SupabaseSession | null> {
 }
 
 export async function sbSignIn(email: string, password: string): Promise<SupabaseSession> {
+  const cleanEmail = email.trim().toLowerCase();
   const res = await fetch(`${SB_URL}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: {
       apikey: SB_KEY,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ email: email.trim(), password }),
+    body: JSON.stringify({ email: cleanEmail, password }),
+  }).catch(() => {
+    throw new Error(mapSupabaseAuthErrorToBengali('Failed to fetch'));
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || data.msg || data.message || 'ইমেইল বা পাসওয়ার্ড সঠিক নয়');
+    const rawErr = data.error_description || data.msg || data.message || '';
+    throw new Error(mapSupabaseAuthErrorToBengali(rawErr));
   }
   const session: SupabaseSession = {
     access_token: data.access_token,
@@ -123,7 +132,7 @@ export async function sbSignIn(email: string, password: string): Promise<Supabas
     expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
     user: {
       id: data.user?.id || '',
-      email: data.user?.email || email.trim(),
+      email: data.user?.email || cleanEmail,
       user_metadata: data.user?.user_metadata || {},
     },
   };
@@ -136,6 +145,7 @@ export async function sbSignUp(
   password: string,
   fullName: string
 ): Promise<{ session: SupabaseSession | null; needsConfirm: boolean }> {
+  const cleanEmail = email.trim().toLowerCase();
   const res = await fetch(`${SB_URL}/auth/v1/signup`, {
     method: 'POST',
     headers: {
@@ -143,14 +153,17 @@ export async function sbSignUp(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      email: email.trim(),
+      email: cleanEmail,
       password,
       data: { full_name: fullName.trim() },
     }),
+  }).catch(() => {
+    throw new Error(mapSupabaseAuthErrorToBengali('Failed to fetch'));
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error_description || data.msg || data.message || 'অ্যাকাউন্ট তৈরি করা যায়নি');
+    const rawErr = data.error_description || data.msg || data.message || '';
+    throw new Error(mapSupabaseAuthErrorToBengali(rawErr));
   }
   if (data.access_token) {
     const session: SupabaseSession = {
@@ -159,7 +172,7 @@ export async function sbSignUp(
       expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
       user: {
         id: data.user?.id || '',
-        email: data.user?.email || email.trim(),
+        email: data.user?.email || cleanEmail,
         user_metadata: data.user?.user_metadata || {},
       },
     };

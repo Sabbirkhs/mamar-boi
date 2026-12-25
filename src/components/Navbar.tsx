@@ -40,6 +40,7 @@ interface NavbarProps {
   themeId: string;
   onSelectTheme: (id: string) => void;
   user: User | null;
+  sbUserEmail?: string;
   isAdmin: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -135,6 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   themeId,
   onSelectTheme,
   user,
+  sbUserEmail = '',
   isAdmin,
   onSignIn,
   onSignOut,
@@ -325,6 +327,35 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               type="button"
+              onClick={() => onSelectSection('account')}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                activeSection === 'account' || activeSection === 'writer'
+                  ? 'border-[var(--dp-accent)] bg-[var(--dp-surface-alt)] text-[var(--dp-heading)]'
+                  : user || sbUserEmail
+                  ? 'border-[var(--dp-border)] bg-[var(--dp-surface)] text-[var(--dp-heading)] hover:border-[var(--dp-accent)]'
+                  : 'border-[var(--dp-navy)] bg-[var(--dp-navy)] text-[#fbf7ee] hover:opacity-90'
+              }`}
+            >
+              {user || sbUserEmail ? (
+                <>
+                  <UserIcon className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+                  <span className="max-w-[92px] truncate">
+                    {user?.displayName?.split(' ')[0] ||
+                      user?.email?.split('@')[0] ||
+                      sbUserEmail.split('@')[0] ||
+                      'প্রোফাইল'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-3.5 h-3.5 text-[var(--dp-accent)]" />
+                  <span>লগইন</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setMenuOpen((v) => !v)}
               className="p-2 rounded-lg border border-[var(--dp-border)] bg-[var(--dp-surface)] text-[var(--dp-ink)] hover:border-[var(--dp-accent)] transition cursor-pointer shrink-0"
               aria-label="মেনু"
@@ -475,7 +506,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </div>
 
-            <div className="pt-4 border-t border-[var(--dp-border)]">
+            <div className="pt-4 border-t border-[var(--dp-border)] space-y-2">
               {user ? (
                 <button
                   type="button"
@@ -489,17 +520,31 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span>লগআউট ({user.displayName || user.email?.split('@')[0]})</span>
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSignIn();
-                    setMenuOpen(false);
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-sm font-semibold cursor-pointer"
-                >
-                  <LogIn className="w-4 h-4 text-[var(--dp-accent)]" />
-                  <span>Google দিয়ে লগইন</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectSection('account');
+                      setMenuOpen(false);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-sm font-semibold cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4 text-[var(--dp-accent)]" />
+                    <span>{sbUserEmail ? `প্রোফাইল (${sbUserEmail.split('@')[0]})` : 'লগইন / অ্যাকাউন্ট তৈরি'}</span>
+                  </button>
+                  {!sbUserEmail && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSignIn();
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface)] text-xs font-semibold hover:border-[var(--dp-accent)] cursor-pointer"
+                    >
+                      <span>দ্রুত Google লগইন</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </aside>

@@ -6,23 +6,40 @@ async function getIdToken(): Promise<string> {
   return user.getIdToken();
 }
 
+const MAX_FALLBACK_DATA_URL_CHARS = 420_000;
+
 export async function compressImageToDataUrl(
   file: Blob,
   maxWidth = 900,
-  quality = 0.78
+  quality = 0.78,
+  maxChars = MAX_FALLBACK_DATA_URL_CHARS
 ): Promise<string> {
   const bitmap = await createImageBitmap(file);
-  const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
-  const width = Math.round(bitmap.width * scale);
-  const height = Math.round(bitmap.height * scale);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas context unavailable');
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  return canvas.toDataURL('image/jpeg', quality);
+  try {
+    const attempts: Array<{ widthCap: number; q: number }> = [
+      { widthCap: maxWidth, q: quality },
+      { widthCap: Math.min(maxWidth, 640), q: Math.min(quality, 0.62) },
+      { widthCap: Math.min(maxWidth, 520), q: 0.48 },
+      { widthCap: 420, q: 0.36 },
+    ];
+    let result = '';
+    for (const attempt of attempts) {
+      const scale = bitmap.width > attempt.widthCap ? attempt.widthCap / bitmap.width : 1;
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas context unavailable');
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      result = canvas.toDataURL('image/jpeg', attempt.q);
+      if (result.length <= maxChars) return result;
+    }
+    return result;
+  } finally {
+    bitmap.close();
+  }
 }
 
 export async function uploadImageAsset(file: File | Blob): Promise<string> {

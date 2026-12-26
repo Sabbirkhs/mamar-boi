@@ -30,6 +30,7 @@ import {
   ReceiptText,
   RefreshCw,
   Repeat2,
+  RotateCcw,
   Save,
   Search,
   Settings,
@@ -40,9 +41,11 @@ import {
   Tag,
   Trash2,
   TrendingUp,
+  Upload,
   UserCheck,
   Users,
   Wallet,
+  Wand2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -61,8 +64,20 @@ import { Book, SiteSettings, Story } from '../types/dhushor';
 import { db } from '../lib/firebase';
 import { invalidateCache } from '../lib/cache';
 import { isBookInShowcase, isBookPopular } from '../lib/popularBooks';
-import { resolveBookCover } from '../lib/autoCover';
+import {
+  BOOK_COVER_PALETTES,
+  generateClassicBookCoverUrl,
+  isCoverFieldKey,
+  isImageFieldKey,
+  resolveBookCover,
+} from '../lib/autoCover';
+import {
+  buildFirestoreBookPayload,
+  buildSupabaseBookPatch,
+} from '../lib/bookMetadata';
+import { uploadImageAsset } from '../lib/mediaUpload';
 import { isSafeHttpUrl } from '../lib/defaults';
+import { BookEditorPage, BookEditorSavePayload } from './BookEditorPage';
 import {
   getSupabaseAudioThumbUrl,
   getSupabaseAudioUrl,
@@ -340,6 +355,56 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
   const [authorModal, setAuthorModal] = useState<AuthorModalProfile | null>(null);
   const [jointModal, setJointModal] = useState<SupabaseJointBook | null>(null);
   const [editModal, setEditModal] = useState<EntityEditModalState | null>(null);
+  const [bookStudioOpen, setBookStudioOpen] = useState(false);
+  const [bookStudioTarget, setBookStudioTarget] = useState<Book | null>(null);
+  const [modalUploadBusyKey, setModalUploadBusyKey] = useState<string | null>(null);
+  const [modalUploadErr, setModalUploadErr] = useState('');
+  const [modalUploadOk, setModalUploadOk] = useState('');
+  const [modalCoverPalette, setModalCoverPalette] = useState<number | null>(null);
+  const [recordUploadBusy, setRecordUploadBusy] = useState(false);
+
+  const editModalKey = editModal ? `${editModal.entity}:${editModal.mode}:${editModal.targetId}` : '';
+  useEffect(() => {
+    setModalUploadBusyKey(null);
+    setModalUploadErr('');
+    setModalUploadOk('');
+    setModalCoverPalette(null);
+  }, [editModalKey]);
+
+  const handleModalImageUpload = async (fieldKey: string, file: File) => {
+    setModalUploadBusyKey(fieldKey);
+    setModalUploadErr('');
+    setModalUploadOk('');
+    try {
+      const url = await uploadImageAsset(file);
+      setEditModal((prev) =>
+        prev ? { ...prev, values: { ...prev.values, [fieldKey]: url } } : prev
+      );
+      if (fieldKey === 'coverUrl') {
+        setModalCoverPalette(null);
+      }
+      setModalUploadOk('গ্যালারি থেকে ছবি সফলভাবে যুক্ত হয়েছে!');
+    } catch (e) {
+      setModalUploadErr(e instanceof Error ? e.message : 'ছবি আপলোড করা যায়নি');
+    } finally {
+      setModalUploadBusyKey(null);
+    }
+  };
+
+  const handleRecordImageUpload = async (file: File) => {
+    setRecordUploadBusy(true);
+    setErr('');
+    setMsg('');
+    try {
+      const url = await uploadImageAsset(file);
+      setFUrl(url);
+      setMsg('গ্যালারি থেকে ছবি যুক্ত হয়েছে!');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'ছবি আপলোড করা যায়নি');
+    } finally {
+      setRecordUploadBusy(false);
+    }
+  };
 
   // Firestore Writer Studio queues
   const [fsWriterSubs, setFsWriterSubs] = useState<WriterSubmissionRecord[]>([]);
@@ -538,6 +603,16 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
     setMsg('');
     try {
       const v = editModal.values;
+      const rawBookCover = String(v.coverUrl || '').trim();
+      const resolvedBookSaveCover =
+        editModal.entity === 'book' && !rawBookCover && modalCoverPalette !== null
+          ? generateClassicBookCoverUrl({
+              id: editModal.targetId || 'new',
+              title: String(v.title || '').trim() || 'মামার বই',
+              author: String(v.author || 'শাহ সাব্বির').trim() || 'শাহ সাব্বির',
+              paletteIndex: modalCoverPalette,
+            })
+          : rawBookCover;
       if (editModal.isFirestoreBook) {
         await updateDoc(doc(db, 'books', editModal.targetId), {
           title: String(v.title || '').trim(),
@@ -546,7 +621,7 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
           price: Number(v.price) || 0,
           originalPrice: Number(v.originalPrice) || 0,
           pages: Number(v.pages) || 0,
-          coverUrl: String(v.coverUrl || '').trim(),
+          coverUrl: resolvedBookSaveCover,
           description: String(v.description || '').trim(),
           stock: Boolean(v.stock),
           updatedAt: Date.now(),
@@ -566,8 +641,8 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
             sale_price: origNum > priceNum ? priceNum : 0,
             mode: priceNum <= 0 ? 'free' : 'paid',
             page_count: Number(v.pages) || 0,
-            cover_url: String(v.coverUrl || '').trim(),
-            cover_thumb: String(v.coverUrl || '').trim(),
+            cover_url: resolvedBookSaveCover,
+            cover_thumb: resolvedBookSaveCover,
             description: String(v.description || '').trim(),
             stock: v.stock ? 10 : 0,
           });
@@ -1104,40 +1179,14 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  setEditModal({
-                    entity: 'book',
-                    mode: 'create',
-                    targetId: '',
-                    title: 'নতুন প্রোডাক্ট / বই যোগ করুন',
-                    fields: [
-                      { key: 'title', label: 'বইয়ের নাম *' },
-                      { key: 'author', label: 'লেখকের নাম' },
-                      { key: 'category', label: 'বিভাগ / ক্যাটাগরি' },
-                      { key: 'price', label: 'বিক্রয়মূল্য (৳)', type: 'number' },
-                      { key: 'originalPrice', label: 'পূর্বমূল্য (৳)', type: 'number' },
-                      { key: 'pages', label: 'পৃষ্ঠা সংখ্যা', type: 'number' },
-                      { key: 'coverUrl', label: 'কভার ছবির লিংক' },
-                      { key: 'description', label: 'বিবরণ', type: 'textarea' },
-                      { key: 'stock', label: 'স্টকে আছে', type: 'checkbox' },
-                    ],
-                    values: {
-                      title: '',
-                      author: 'শাহ সাব্বির',
-                      category: 'উপন্যাস',
-                      price: '250',
-                      originalPrice: '320',
-                      pages: '160',
-                      coverUrl: '',
-                      description: '',
-                      stock: true,
-                    },
-                  })
-                }
-                className="btn-3d-gold px-3 py-2 rounded-xl text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                onClick={() => {
+                  setBookStudioTarget(null);
+                  setBookStudioOpen(true);
+                }}
+                className="btn-3d-gold px-3.5 py-2 rounded-xl text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>নতুন বই</span>
+                <span>নতুন বই (ফুল-পেজ)</span>
               </button>
               <button
                 type="button"
@@ -1217,37 +1266,10 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() =>
-                          setEditModal({
-                            entity: 'book',
-                            mode: 'edit',
-                            targetId: isSb ? bk.id.slice(3) : bk.id,
-                            isFirestoreBook: !isSb,
-                            title: `প্রোডাক্ট এডিট: ${bk.title}`,
-                            fields: [
-                              { key: 'title', label: 'বইয়ের নাম *' },
-                              { key: 'author', label: 'লেখকের নাম' },
-                              { key: 'category', label: 'বিভাগ / ক্যাটাগরি' },
-                              { key: 'price', label: 'দাম (৳)', type: 'number' },
-                              { key: 'originalPrice', label: 'পূর্বমূল্য (৳)', type: 'number' },
-                              { key: 'pages', label: 'পৃষ্ঠা', type: 'number' },
-                              { key: 'coverUrl', label: 'কভার ছবির লিংক' },
-                              { key: 'description', label: 'বিবরণ', type: 'textarea' },
-                              { key: 'stock', label: 'স্টকে আছে', type: 'checkbox' },
-                            ],
-                            values: {
-                              title: bk.title,
-                              author: bk.author || '',
-                              category: bk.category || '',
-                              price: String(bk.price ?? 0),
-                              originalPrice: String(bk.originalPrice ?? 0),
-                              pages: String(bk.pages ?? 0),
-                              coverUrl: bk.coverUrl || '',
-                              description: bk.description || '',
-                              stock: bk.stock !== false,
-                            },
-                          })
-                        }
+                        onClick={() => {
+                          setBookStudioTarget(bk);
+                          setBookStudioOpen(true);
+                        }}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold cursor-pointer"
                       >
                         <Pencil className="w-3 h-3" />
@@ -2737,13 +2759,41 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
                 />
               )}
               {currentTab.urlPlaceholder && (
-                <input
-                  type="text"
-                  placeholder={currentTab.urlPlaceholder}
-                  value={fUrl}
-                  onChange={(e) => setFUrl(e.target.value)}
-                  className="px-3.5 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                />
+                <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                  <input
+                    type="text"
+                    placeholder={currentTab.urlPlaceholder}
+                    value={fUrl}
+                    onChange={(e) => setFUrl(e.target.value)}
+                    className="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
+                  />
+                  {['dpost', 'icons', 'wr', 'auth', 'anc', 'contrib'].includes(currentTab.id) && (
+                    <div className="flex items-center gap-2">
+                      {fUrl.trim() && (
+                        <img
+                          src={fUrl.trim()}
+                          alt="প্রিভিউ"
+                          className="w-10 h-10 rounded-lg object-cover border border-[var(--dp-border)] bg-white shrink-0"
+                        />
+                      )}
+                      <label className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)] text-xs font-bold cursor-pointer hover:border-[var(--dp-accent)]">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{recordUploadBusy ? 'আপলোড হচ্ছে...' : 'গ্যালারি থেকে ছবি'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          className="hidden"
+                          disabled={recordUploadBusy}
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (f) await handleRecordImageUpload(f);
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
               )}
               {currentTab.amountPlaceholder && (
                 <input
@@ -3125,6 +3175,152 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
               </h3>
             </div>
 
+            {editModal.entity === 'book' && (
+              <div className="rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)]/70 p-4 flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+                <div className="shrink-0 flex flex-col items-center gap-1.5">
+                  <div className="book-3d-wrap">
+                    <div className="book-3d w-28 aspect-[2/3] rounded-r-lg overflow-hidden border border-black/20 shadow-lg bg-[#fbf7ee]">
+                      <img
+                        src={resolveBookCover({
+                          id: editModal.targetId || 'new',
+                          title: String(editModal.values.title || '').trim() || 'নতুন বইয়ের নাম',
+                          author: String(editModal.values.author || '').trim() || 'শাহ সাব্বির',
+                          coverUrl: String(editModal.values.coverUrl || '').trim(),
+                          paletteIndex: modalCoverPalette ?? undefined,
+                        })}
+                        alt="কভার প্রিভিউ"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-bold text-[var(--dp-accent-dark)] text-center">
+                    {String(editModal.values.coverUrl || '').trim()
+                      ? 'নির্বাচিত কভার'
+                      : 'লাইভ অটো-কভার'}
+                  </span>
+                </div>
+
+                <div className="flex-1 w-full space-y-3">
+                  <div>
+                    <div className="text-xs font-bold text-[var(--dp-heading)]">
+                      বইয়ের কভার (গ্যালারি বা অটো-কভার)
+                    </div>
+                    <p className="text-[11px] text-[var(--dp-muted)] leading-relaxed mt-0.5">
+                      গ্যালারি থেকে নিজের ছবি দিন, অথবা খালি রাখুন — ওয়েবসাইট নিজেই নাম ও লেখক দিয়ে সুন্দর সিগনেচার কভার তৈরি করবে।
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--dp-navy)] text-[#fbf7ee] text-xs font-bold cursor-pointer hover:opacity-95">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {modalUploadBusyKey === 'coverUrl' ? 'আপলোড হচ্ছে...' : 'গ্যালারি থেকে ছবি দিন'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        disabled={modalUploadBusyKey !== null}
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) await handleModalImageUpload('coverUrl', f);
+                        }}
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const generated = generateClassicBookCoverUrl({
+                          id: editModal.targetId || 'new',
+                          title: String(editModal.values.title || '').trim() || 'মামার বই',
+                          author: String(editModal.values.author || '').trim() || 'শাহ সাব্বির',
+                          paletteIndex: modalCoverPalette ?? undefined,
+                        });
+                        setEditModal((prev) =>
+                          prev ? { ...prev, values: { ...prev.values, coverUrl: generated } } : prev
+                        );
+                        setModalUploadErr('');
+                        setModalUploadOk('সিগনেচার অটো-কভার তৈরি করে বসানো হয়েছে!');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--dp-accent)]/50 bg-[var(--dp-accent)]/12 text-[var(--dp-accent-dark)] text-xs font-bold cursor-pointer hover:bg-[var(--dp-accent)]/20"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>অটো-কভার তৈরি করুন</span>
+                    </button>
+
+                    {String(editModal.values.coverUrl || '').trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditModal((prev) =>
+                            prev ? { ...prev, values: { ...prev.values, coverUrl: '' } } : prev
+                          );
+                          setModalCoverPalette(null);
+                          setModalUploadOk('লাইভ অটো-কভারে ফিরিয়ে নেওয়া হয়েছে।');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-rose-500/30 text-rose-600 text-[11px] font-bold cursor-pointer hover:bg-rose-500/10"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>অটো কভারে ফিরুন</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold text-[var(--dp-muted)]">
+                      অটো-কভারের রঙ বেছে নিন:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {BOOK_COVER_PALETTES.map((pal, idx) => {
+                        const selected = modalCoverPalette === idx;
+                        return (
+                          <button
+                            key={pal.label}
+                            type="button"
+                            title={pal.label}
+                            onClick={() => {
+                              setModalCoverPalette(idx);
+                              setEditModal((prev) =>
+                                prev ? { ...prev, values: { ...prev.values, coverUrl: '' } } : prev
+                              );
+                              setModalUploadErr('');
+                              setModalUploadOk(`অটো-কভারের রঙ «${pal.label}» নির্বাচন করা হয়েছে।`);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
+                              selected
+                                ? 'border-[var(--dp-accent)] ring-2 ring-[var(--dp-accent)]/40 bg-[var(--dp-surface)]'
+                                : 'border-[var(--dp-border)] bg-[var(--dp-surface)]/80 hover:border-[var(--dp-accent)]/60'
+                            }`}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full shrink-0 border border-black/15"
+                              style={{
+                                background: `linear-gradient(180deg, ${pal.colors[0]}, ${pal.colors[1]})`,
+                              }}
+                            />
+                            <span>{pal.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {modalUploadOk && (
+              <div className="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                {modalUploadOk}
+              </div>
+            )}
+            {modalUploadErr && (
+              <div className="px-3.5 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 dark:text-red-300 text-xs font-semibold">
+                {modalUploadErr}
+              </div>
+            )}
+
             <div className="space-y-3">
               {editModal.fields.map((fld) => {
                 const val = editModal.values[fld.key];
@@ -3161,6 +3357,89 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
                         }
                         className="w-full px-3.5 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
                       />
+                    </div>
+                  );
+                }
+                if (isImageFieldKey(fld.key)) {
+                  const strVal = String(val ?? '');
+                  const isBookCoverField = editModal.entity === 'book' && fld.key === 'coverUrl';
+                  const previewSrc = strVal.trim()
+                    ? strVal.trim()
+                    : isCoverFieldKey(fld.key)
+                    ? resolveBookCover({
+                        id: editModal.targetId || 'new',
+                        title: String(editModal.values.title || editModal.values.book_title || '').trim() || 'মামার বই',
+                        author: String(editModal.values.author || editModal.values.author_name || '').trim() || 'শাহ সাব্বির',
+                        paletteIndex: isBookCoverField ? (modalCoverPalette ?? undefined) : undefined,
+                      })
+                    : '';
+                  return (
+                    <div key={fld.key} className="space-y-1.5">
+                      <label className="text-[11px] font-bold text-[var(--dp-muted)]">
+                        {isBookCoverField ? 'কভার ছবির লিংক (ঐচ্ছিক — গ্যালারি থেকে দিলেও এখানে বসবে)' : fld.label}
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!isBookCoverField && previewSrc && (
+                          <img
+                            src={previewSrc}
+                            alt={fld.label}
+                            className={`rounded-lg object-cover border border-[var(--dp-border)] bg-[#fbf7ee] shrink-0 ${
+                              isCoverFieldKey(fld.key) ? 'w-10 h-14' : 'w-10 h-10 rounded-full'
+                            }`}
+                          />
+                        )}
+                        <input
+                          type="text"
+                          value={strVal}
+                          placeholder={
+                            fld.placeholder ||
+                            (isCoverFieldKey(fld.key)
+                              ? 'খালি রাখলে অটো-কভার তৈরি হবে, অথবা ছবির লিংক দিন'
+                              : 'ছবির লিংক দিন বা গ্যালারি থেকে বেছে নিন')
+                          }
+                          onChange={(e) => {
+                            if (isBookCoverField) setModalCoverPalette(null);
+                            setEditModal({
+                              ...editModal,
+                              values: { ...editModal.values, [fld.key]: e.target.value },
+                            });
+                          }}
+                          className="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
+                        />
+                        {!isBookCoverField && (
+                          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)] text-xs font-bold cursor-pointer hover:border-[var(--dp-accent)]">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>
+                              {modalUploadBusyKey === fld.key ? 'আপলোড হচ্ছে...' : 'গ্যালারি থেকে ছবি'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/gif"
+                              className="hidden"
+                              disabled={modalUploadBusyKey !== null}
+                              onChange={async (e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                if (f) await handleModalImageUpload(fld.key, f);
+                              }}
+                            />
+                          </label>
+                        )}
+                        {!isBookCoverField && strVal.trim() && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditModal({
+                                ...editModal,
+                                values: { ...editModal.values, [fld.key]: '' },
+                              })
+                            }
+                            className="px-2.5 py-2 rounded-xl border border-rose-500/30 text-rose-600 text-[11px] font-bold cursor-pointer hover:bg-rose-500/10"
+                          >
+                            মুছুন
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 }
@@ -3203,6 +3482,46 @@ export const ClassicAdminManager: React.FC<ClassicAdminManagerProps> = ({
             </div>
           </form>
         </div>
+      )}
+      {bookStudioOpen && (
+        <BookEditorPage
+          book={bookStudioTarget}
+          defaultAuthor={settings.authorName || 'শাহ সাব্বির'}
+          onCancel={() => {
+            setBookStudioOpen(false);
+            setBookStudioTarget(null);
+          }}
+          onSave={async (payload: BookEditorSavePayload) => {
+            const { draft, resolvedCoverUrl } = payload;
+            const wasEdit = Boolean(bookStudioTarget);
+            if (bookStudioTarget && !bookStudioTarget.id.startsWith('sb_')) {
+              await updateDoc(doc(db, 'books', bookStudioTarget.id), {
+                ...buildFirestoreBookPayload(draft, resolvedCoverUrl),
+                updatedAt: Date.now(),
+              });
+              invalidateCache('col_books_100');
+            } else if (bookStudioTarget) {
+              await saveEntityEdit(
+                'book',
+                bookStudioTarget.id.slice(3),
+                buildSupabaseBookPatch(draft, resolvedCoverUrl)
+              );
+            } else {
+              await createSupabaseOrOverrideItem(
+                'book',
+                buildSupabaseBookPatch(draft, resolvedCoverUrl)
+              );
+            }
+            setBookStudioOpen(false);
+            setBookStudioTarget(null);
+            await onRefreshAll();
+            setMsg(
+              wasEdit
+                ? `«${draft.title.trim()}» সফলভাবে আপডেট হয়েছে!`
+                : `«${draft.title.trim()}» সফলভাবে যুক্ত হয়েছে!`
+            );
+          }}
+        />
       )}
     </div>
   );

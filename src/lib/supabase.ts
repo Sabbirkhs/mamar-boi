@@ -1,4 +1,5 @@
 import { Book } from '../types/dhushor';
+import { mapSupabaseTypeToBookType } from './bookMetadata';
 
 // Existing MAMAR BOI public Supabase read-only REST config (publishable client key; override via VITE_SUPABASE_* env vars)
 const SUPABASE_URL =
@@ -34,6 +35,22 @@ export interface SupabaseBookRaw {
   popular?: boolean;
   era?: string;
   created_at?: string;
+  enTitle?: string;
+  editorOrTranslator?: string;
+  publisher?: string;
+  targetReaders?: string[];
+  ageGroup?: string;
+  language?: string;
+  edition?: string;
+  publishYear?: string;
+  isbn?: string;
+  binding?: string;
+  summary?: string;
+  highlights?: string[];
+  tags?: string;
+  bookType?: string;
+  saleMode?: string;
+  coverPaletteIndex?: number | null;
 }
 
 export interface SupabaseAuthor {
@@ -281,13 +298,39 @@ export function mapSupabaseBook(raw: SupabaseBookRaw): Book {
   return {
     id: `sb_${raw.id}`,
     title: String(raw.title || 'শিরোনামহীন বই'),
+    enTitle: raw.enTitle ? String(raw.enTitle) : undefined,
     author: String(raw.author || raw.author_name || 'শাহ সাব্বির'),
+    editorOrTranslator: raw.editorOrTranslator ? String(raw.editorOrTranslator) : undefined,
+    publisher: raw.publisher ? String(raw.publisher) : undefined,
     category: cat,
+    subcategory: raw.subcategory ? String(raw.subcategory) : undefined,
+    bookType: raw.bookType || mapSupabaseTypeToBookType(raw.type),
+    saleMode: raw.saleMode || (raw.mode === 'free' ? 'free' : raw.mode === 'preorder' ? 'preorder' : 'paid'),
+    targetReaders: Array.isArray(raw.targetReaders)
+      ? raw.targetReaders.map((x) => String(x)).filter(Boolean)
+      : raw.muslim
+      ? ['ইসলামিক ও মুসলিম পাঠক']
+      : undefined,
+    ageGroup: raw.ageGroup ? String(raw.ageGroup) : undefined,
+    language: raw.language ? String(raw.language) : undefined,
+    era: raw.era ? String(raw.era) : undefined,
+    series: raw.series ? String(raw.series) : undefined,
+    isIslamic: Boolean(raw.muslim),
     description: String(raw.description || ''),
+    summary: raw.summary ? String(raw.summary) : undefined,
+    highlights: Array.isArray(raw.highlights)
+      ? raw.highlights.map((x) => String(x)).filter(Boolean)
+      : undefined,
+    tags: raw.tags ? String(raw.tags) : undefined,
     coverUrl: cover,
+    coverPaletteIndex: typeof raw.coverPaletteIndex === 'number' ? raw.coverPaletteIndex : undefined,
     price: effectivePrice,
     originalPrice: origPrice,
     pages: raw.page_count ? Number(raw.page_count) : raw.pages ? Number(raw.pages) : undefined,
+    edition: raw.edition ? String(raw.edition) : undefined,
+    publishYear: raw.publishYear ? String(raw.publishYear) : undefined,
+    isbn: raw.isbn ? String(raw.isbn) : undefined,
+    binding: raw.binding ? String(raw.binding) : undefined,
     stock: raw.stock === false || raw.stock === 0 ? false : true,
     featured: Boolean(raw.is_popular || raw.popular),
     createdAt: Number.isFinite(createdTs) ? createdTs : Date.now(),

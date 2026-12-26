@@ -43,6 +43,7 @@ import {
 } from '../lib/defaults';
 import { SupabaseBookRaw, SupabaseSiteSettings, SupabaseTestimonial } from '../lib/supabase';
 import { resolveBookCover } from '../lib/autoCover';
+import { getBookFormatLabel } from '../lib/bookMetadata';
 import { Icon3D, VerifiedAuthor } from './Icon3D';
 import {
   buildSingleBookWhatsappUrl,
@@ -605,6 +606,33 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </span>
               </button>
             </div>
+            {book.enTitle && (
+              <p className="text-sm text-[var(--dp-muted)] -mt-1">{book.enTitle}</p>
+            )}
+            {book.summary && (
+              <p className="text-sm text-[var(--dp-ink)] leading-relaxed">{book.summary}</p>
+            )}
+            {((book.targetReaders && book.targetReaders.length > 0) ||
+              (book.highlights && book.highlights.length > 0)) && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {book.targetReaders?.map((reader) => (
+                  <span
+                    key={`rd-${reader}`}
+                    className="px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold"
+                  >
+                    পাঠক: {reader}
+                  </span>
+                ))}
+                {book.highlights?.map((hl) => (
+                  <span
+                    key={`hl-${hl}`}
+                    className="px-2.5 py-0.5 rounded-full bg-[var(--dp-accent)]/12 border border-[var(--dp-accent)]/30 text-[var(--dp-accent-dark)] dark:text-[var(--dp-accent)] text-[11px] font-bold"
+                  >
+                    ✓ {hl}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Pricing Block */}
@@ -1061,12 +1089,32 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <dl className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-x-8 text-sm">
               {[
                 ['বইয়ের শিরোনাম', book.title],
+                ...(book.enTitle ? [['ইংরেজি শিরোনাম', book.enTitle]] : []),
                 ['লেখক', book.author || 'শাহ সাব্বির'],
+                ...(book.editorOrTranslator
+                  ? [['অনুবাদক / সম্পাদক', book.editorOrTranslator]]
+                  : []),
                 ['বিভাগ / ক্যাটাগরি', book.category || 'সাহিত্য'],
-                ['সংস্করণ / ধরণ', rawBook?.type === 'pdf' ? 'ডিজিটাল ই-বুক / PDF' : 'প্রিমিয়াম প্রিন্ট সংস্করণ'],
+                ...(book.subcategory ? [['উপ-বিভাগ', book.subcategory]] : []),
+                ...(book.series ? [['সিরিজ', book.series]] : []),
+                [
+                  'সংস্করণ / ফরম্যাট',
+                  getBookFormatLabel(book.bookType) ||
+                    (rawBook?.type === 'pdf'
+                      ? 'ডিজিটাল ই-বুক / PDF'
+                      : 'প্রিমিয়াম প্রিন্ট সংস্করণ'),
+                ],
+                ...(book.targetReaders && book.targetReaders.length > 0
+                  ? [['কোন পাঠকদের জন্য', book.targetReaders.join(', ')]]
+                  : []),
+                ...(book.ageGroup ? [['বয়সসীমা', book.ageGroup]] : []),
+                ...(book.binding ? [['বাঁধাই', book.binding]] : []),
                 ['পৃষ্ঠা সংখ্যা', book.pages ? `${book.pages} পৃষ্ঠা` : 'স্ট্যান্ডার্ড সংস্করণ'],
-                ['ভাষা', 'বাংলা'],
-                ['প্রকাশনা ও পরিবেশক', 'মামার বই (MAMAR BOI)'],
+                ...(book.edition ? [['সংস্করণ', book.edition]] : []),
+                ...(book.publishYear ? [['প্রকাশসাল', book.publishYear]] : []),
+                ...(book.isbn ? [['ISBN', book.isbn]] : []),
+                ['ভাষা', book.language || 'বাংলা'],
+                ['প্রকাশনা ও পরিবেশক', book.publisher || 'মামার বই (MAMAR BOI)'],
                 ['স্টক অবস্থা', book.stock ? 'পাওয়া যাচ্ছে' : 'স্টক শেষ'],
                 ['মূল্য', book.price > 0 ? `৳ ${book.price}` : 'বিনামূল্যে'],
                 ['ডেলিভারি সময়', 'ঢাকায় ১–২ দিন, সারাদেশে ২–৪ দিন'],

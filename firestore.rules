@@ -156,21 +156,46 @@ service cloud.firestore {
     function isValidBook(data) {
       return data.keys().hasAll(['title', 'author', 'category', 'price', 'featured', 'createdAt'])
         && data.keys().hasOnly([
-          'title', 'author', 'category', 'description', 'coverUrl', 'price', 'originalPrice',
-          'isForSale', 'inStock', 'stock', 'pages', 'featured', 'content', 'pdfId', 'googleDocUrl',
+          'title', 'enTitle', 'author', 'editorOrTranslator', 'publisher',
+          'category', 'subcategory', 'bookType', 'saleMode', 'targetReaders',
+          'ageGroup', 'language', 'era', 'series', 'isIslamic',
+          'description', 'summary', 'highlights', 'tags',
+          'coverUrl', 'coverPaletteIndex', 'price', 'originalPrice',
+          'isForSale', 'inStock', 'stock', 'pages', 'edition', 'publishYear',
+          'isbn', 'binding', 'featured', 'content', 'pdfId', 'googleDocUrl',
           'likesCount', 'createdAt', 'updatedAt'
         ])
         && isStr(data.title, 1, 240)
+        && isOptStr(data, 'enTitle', 240)
         && isStr(data.author, 1, 120)
+        && isOptStr(data, 'editorOrTranslator', 120)
+        && isOptStr(data, 'publisher', 120)
         && isStr(data.category, 1, 64)
+        && isOptStr(data, 'subcategory', 100)
+        && isOptStr(data, 'bookType', 32)
+        && isOptStr(data, 'saleMode', 24)
+        && (!('targetReaders' in data) || (data.targetReaders is list && data.targetReaders.size() <= 16))
+        && isOptStr(data, 'ageGroup', 64)
+        && isOptStr(data, 'language', 40)
+        && isOptStr(data, 'era', 64)
+        && isOptStr(data, 'series', 120)
+        && (!('isIslamic' in data) || data.isIslamic is bool)
         && isOptStr(data, 'description', 5000)
+        && isOptStr(data, 'summary', 600)
+        && (!('highlights' in data) || (data.highlights is list && data.highlights.size() <= 12))
+        && isOptStr(data, 'tags', 500)
         && isOptStr(data, 'coverUrl', 500000)
+        && isOptNum(data, 'coverPaletteIndex')
         && data.price is number && data.price >= 0
         && isOptNum(data, 'originalPrice')
         && (!('isForSale' in data) || data.isForSale is bool)
         && (!('inStock' in data) || data.inStock is bool)
         && (!('stock' in data) || data.stock is bool)
         && isOptNum(data, 'pages')
+        && isOptStr(data, 'edition', 64)
+        && isOptStr(data, 'publishYear', 16)
+        && isOptStr(data, 'isbn', 40)
+        && isOptStr(data, 'binding', 64)
         && data.featured is bool
         && isOptStr(data, 'content', 150000)
         && isOptStr(data, 'pdfId', 128)

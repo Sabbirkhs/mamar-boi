@@ -23,6 +23,7 @@ import {
   Wand2,
   Flame,
   Pencil,
+  Plus,
 } from 'lucide-react';
 import {
   addDoc,
@@ -71,7 +72,16 @@ import {
   isBookPopular,
   sanitizeSiteSettingsForFirestore,
 } from '../lib/popularBooks';
-import { resolveBookCover } from '../lib/autoCover';
+import {
+  BOOK_COVER_PALETTES,
+  generateClassicBookCoverUrl,
+  resolveBookCover,
+} from '../lib/autoCover';
+import {
+  buildFirestoreBookPayload,
+  buildSupabaseBookPatch,
+} from '../lib/bookMetadata';
+import { BookEditorPage, BookEditorSavePayload } from './BookEditorPage';
 import { LoginPanel } from './LoginPanel';
 import {
   SupabaseAudioTrack,
@@ -223,10 +233,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [bkPages, setBkPages] = useState('160');
   const [bkDesc, setBkDesc] = useState('');
   const [bkCoverUrl, setBkCoverUrl] = useState('');
+  const [bkPalette, setBkPalette] = useState<number | null>(null);
   const [bkPdfId, setBkPdfId] = useState('');
   const [bkGoogleDocUrl, setBkGoogleDocUrl] = useState('');
   const [bkStock, setBkStock] = useState(true);
   const [bkFeatured, setBkFeatured] = useState(true);
+  const [bookStudioOpen, setBookStudioOpen] = useState(false);
+  const [bookStudioTarget, setBookStudioTarget] = useState<Book | null>(null);
 
   // PDF + Premium Secret & Code form
   const [editingPdfId, setEditingPdfId] = useState<string | null>(null);
@@ -411,10 +424,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     content: string;
     category: string;
     author: string;
+    paletteIndex?: number;
     onCoverUrl: (url: string) => void;
   }) => {
     if (!params.title.trim()) {
-      setErrorMsg('AI কভার তৈরির আগে শিরোনাম লিখুন।');
+      setErrorMsg('কভার তৈরির আগে শিরোনাম লিখুন।');
       return;
     }
     setBusy(true);
@@ -446,8 +460,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const uploadedUrl = await uploadImageAsset(blob);
       params.onCoverUrl(uploadedUrl);
       notify(`AI কভার তৈরি ও আপলোড হয়েছে (থিম: ${data.theme})`);
-    } catch (err) {
-      fail(err, 'AI কভার জেনারেট ব্যর্থ হয়েছে');
+    } catch {
+      const fallbackUrl = generateClassicBookCoverUrl({
+        title: params.title.trim(),
+        author: params.author || settings.authorName || 'শাহ সাব্বির',
+        paletteIndex: params.paletteIndex,
+      });
+      params.onCoverUrl(fallbackUrl);
+      notify('ওয়েবসাইটের নিজস্ব সিগনেচার অটো-কভার তৈরি করা হয়েছে!');
     } finally {
       setBusy(false);
     }
@@ -545,6 +565,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setBkPages('160');
     setBkDesc('');
     setBkCoverUrl('');
+    setBkPalette(null);
     setBkPdfId('');
     setBkGoogleDocUrl('');
     setBkStock(true);
@@ -560,6 +581,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setBusy(true);
     try {
       const resolvedAuthor = bkAuthor.trim() || 'শাহ সাব্বির';
+      const resolvedCoverToSave =
+        bkCoverUrl.trim() ||
+        (bkPalette !== null
+          ? generateClassicBookCoverUrl({
+              id: editingBookId || 'new',
+              title: bkTitle.trim(),
+              author: resolvedAuthor,
+              paletteIndex: bkPalette,
+            })
+          : '');
       if (editingBookId && editingBookId.startsWith('sb_')) {
         const sbId = editingBookId.slice(3);
         const priceNum = Number(bkPrice) || 0;
@@ -570,8 +601,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           author_name: resolvedAuthor,
           category: bkCategory.trim() || 'উপন্যাস',
           description: bkDesc.trim(),
-          cover_url: bkCoverUrl.trim(),
-          cover_thumb: bkCoverUrl.trim(),
+          cover_url: resolvedCoverToSave,
+          cover_thumb: resolvedCoverToSave,
           price: origNum > priceNum ? origNum : priceNum,
           sale_price: origNum > priceNum ? priceNum : 0,
           mode: priceNum <= 0 ? 'free' : 'paid',
@@ -585,7 +616,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           author: resolvedAuthor,
           category: bkCategory.trim() || 'উপন্যাস',
           description: bkDesc.trim(),
-          coverUrl: bkCoverUrl.trim(),
+          coverUrl: resolvedCoverToSave,
           price: Number(bkPrice) || 0,
           originalPrice: Number(bkOrigPrice) || 0,
           pages: Number(bkPages) || 0,
@@ -602,7 +633,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           author: resolvedAuthor,
           category: bkCategory.trim() || 'উপন্যাস',
           description: bkDesc.trim(),
-          coverUrl: bkCoverUrl.trim(),
+          coverUrl: resolvedCoverToSave,
           price: Number(bkPrice) || 0,
           originalPrice: Number(bkOrigPrice) || 0,
           pages: Number(bkPages) || 0,
@@ -1556,211 +1587,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         />
       )}
 
-      {/* TAB 3: BOOKS & SHOP (Default author = "শাহ সাব্বির" + Signature Auto-Cover) */}
+      {/* TAB 3: BOOKS & SHOP (Dedicated Rokomari Full-Page Publishing Studio) */}
       {tab === 'books' && (
         <div className="space-y-6">
-          <form
-            onSubmit={handlePublishBook}
-            className="surface-3d rounded-3xl border border-[var(--dp-border)] bg-[var(--dp-surface)] p-6 space-y-4"
-          >
-            <div className="flex flex-col md:flex-row gap-6 items-start">
-              <div className="flex-1 w-full space-y-4">
-                <div className="flex items-center gap-3">
-                  <Icon3D icon={BookOpen} tone="gold" size="md" />
-                  <div>
-                    <h3 className="font-serif-bn font-bold text-lg">
-                      {editingBookId ? 'বইয়ের তথ্য এডিট করুন' : 'নতুন বই পাবলিশ করুন'}
-                    </h3>
-                    <p className="text-[11px] text-[var(--dp-muted)]">
-                      কভার ছবি না দিলেও ওয়েবসাইটের নিজস্ব সিগনেচার অটো-কভার ডিজাইন স্বয়ংক্রিয়ভাবে তৈরি হবে।
-                    </p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    placeholder="বইয়ের নাম *"
-                    value={bkTitle}
-                    onChange={(e) => setBkTitle(e.target.value)}
-                    className="px-3.5 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                  />
-                  <input
-                    type="text"
-                    placeholder='লেখকের নাম (খালি রাখলে "শাহ সাব্বির" বসবে)'
-                    value={bkAuthor}
-                    onChange={(e) => setBkAuthor(e.target.value)}
-                    className="px-3.5 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                  />
-                  <input
-                    type="text"
-                    placeholder="ক্যাটাগরি"
-                    value={bkCategory}
-                    onChange={(e) => setBkCategory(e.target.value)}
-                    className="px-3.5 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                  />
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="number"
-                      placeholder="দাম ৳"
-                      value={bkPrice}
-                      onChange={(e) => setBkPrice(e.target.value)}
-                      className="px-3 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                    />
-                    <input
-                      type="number"
-                      placeholder="পূর্বমূল্য"
-                      value={bkOrigPrice}
-                      onChange={(e) => setBkOrigPrice(e.target.value)}
-                      className="px-3 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                    />
-                    <input
-                      type="number"
-                      placeholder="পৃষ্ঠা"
-                      value={bkPages}
-                      onChange={(e) => setBkPages(e.target.value)}
-                      className="px-3 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                    />
-                  </div>
-                </div>
-
-                <textarea
-                  rows={3}
-                  placeholder="বইয়ের সংক্ষিপ্ত বিবরণ"
-                  value={bkDesc}
-                  onChange={(e) => setBkDesc(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                />
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <select
-                    value={bkPdfId}
-                    onChange={(e) => setBkPdfId(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                  >
-                    <option value="">সংযুক্ত পিডিএফ নেই (ঐচ্ছিক)</option>
-                    {pdfs.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    placeholder="Google Docs লিংক (ঐচ্ছিক)"
-                    value={bkGoogleDocUrl}
-                    onChange={(e) => setBkGoogleDocUrl(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl border border-[var(--dp-border)] bg-[var(--dp-bg)] text-sm"
-                  />
-                </div>
-              </div>
-
-              {/* Live 3D Signature Website Auto-Cover Preview */}
-              <div className="w-full md:w-44 shrink-0 flex flex-col items-center gap-2 p-3.5 rounded-2xl border border-[var(--dp-border)] bg-[var(--dp-surface-alt)]/70">
-                <div className="text-[10px] font-bold text-[var(--dp-accent-dark)] text-center">
-                  {bkCoverUrl ? 'নির্বাচিত কভার প্রিভিউ' : 'লাইভ অটো-কভার প্রিভিউ'}
-                </div>
-                <div className="book-3d-wrap">
-                  <div className="book-3d w-28 aspect-[2/3] rounded-r-lg overflow-hidden border border-black/20 shadow-lg">
-                    <img
-                      src={resolveBookCover({
-                        title: bkTitle.trim() || 'নতুন বইয়ের নাম',
-                        author: bkAuthor.trim() || 'শাহ সাব্বির',
-                        coverUrl: bkCoverUrl,
-                      })}
-                      alt="Cover preview"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </div>
-                {bkCoverUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setBkCoverUrl('')}
-                    className="text-[10px] font-semibold text-rose-600 hover:underline cursor-pointer"
-                  >
-                    অটো কভারে ফিরুন
-                  </button>
-                )}
+          <div className="surface-3d rounded-3xl border border-[var(--dp-border)] bg-[var(--dp-surface)] p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <Icon3D icon={BookOpen} tone="gold" size="lg" />
+              <div className="space-y-1">
+                <h3 className="font-serif-bn font-extrabold text-xl text-[var(--dp-heading)]">
+                  আন্তর্জাতিক রকমারি-মানের বই প্রকাশনা স্টুডিও
+                </h3>
+                <p className="text-xs text-[var(--dp-muted)] max-w-2xl leading-relaxed">
+                  নতুন বই যোগ করতে বা যেকোনো বই এডিট করতে আলাদা ফুল-পেজ স্টুডিও খুলবে — যেখানে কাদের জন্য (পাঠক শ্রেণি), এটা কী বই/ফরম্যাট, ISBN/সংস্করণ, গ্যালারি থেকে ছবি আপলোড ও ৮ রঙের সিগনেচার অটো-কভার সব সুবিধা রয়েছে।
+                </p>
               </div>
             </div>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--dp-border)] text-xs font-semibold cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>কভার আপলোড</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (f) {
-                      setBusy(true);
-                      try {
-                        setBkCoverUrl(await uploadImageAsset(f));
-                      } catch (err) {
-                        fail(err, 'কভার আপলোড ব্যর্থ');
-                      } finally {
-                        setBusy(false);
-                      }
-                    }
-                  }}
-                />
-              </label>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  runAiCoverStudio({
-                    title: bkTitle,
-                    content: bkDesc,
-                    category: bkCategory,
-                    author: bkAuthor.trim() || 'শাহ সাব্বির',
-                    onCoverUrl: setBkCoverUrl,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer"
-              >
-                <Wand2 className="w-3.5 h-3.5" />
-                <span>AI কভার</span>
-              </button>
-
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                <input
-                  type="checkbox"
-                  checked={bkStock}
-                  onChange={(e) => setBkStock(e.target.checked)}
-                />
-                <span>স্টকে আছে</span>
-              </label>
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                <input
-                  type="checkbox"
-                  checked={bkFeatured}
-                  onChange={(e) => setBkFeatured(e.target.checked)}
-                />
-                <span>নির্বাচিত</span>
-              </label>
-
-              <button
-                type="submit"
-                disabled={busy}
-                className="btn-3d-gold ml-auto px-6 py-2.5 rounded-xl text-white text-xs font-bold cursor-pointer"
-              >
-                {editingBookId ? 'বই আপডেট করুন' : 'বই প্রকাশ করুন'}
-              </button>
-              {editingBookId && (
-                <button
-                  type="button"
-                  onClick={resetBookForm}
-                  className="px-4 py-2.5 rounded-xl border border-[var(--dp-border)] text-xs font-semibold cursor-pointer"
-                >
-                  বাতিল
-                </button>
-              )}
-            </div>
-          </form>
+            <button
+              type="button"
+              onClick={() => {
+                setBookStudioTarget(null);
+                setBookStudioOpen(true);
+              }}
+              className="btn-3d-gold shrink-0 inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-white text-sm font-extrabold cursor-pointer shadow-lg"
+            >
+              <Plus className="w-4 h-4" />
+              <span>নতুন বই / প্রোডাক্ট যোগ করুন</span>
+            </button>
+          </div>
 
           {/* Live Homepage Hero "নির্বাচিত সংস্করণ" Curation Strip */}
           {(() => {
@@ -1883,23 +1736,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setEditingBookId(b.id);
-                          setBkTitle(b.title);
-                          setBkAuthor(b.author || '');
-                          setBkCategory(b.category || 'উপন্যাস');
-                          setBkPrice(String(b.price ?? 0));
-                          setBkOrigPrice(String(b.originalPrice ?? 0));
-                          setBkPages(String(b.pages ?? 0));
-                          setBkDesc(b.description || '');
-                          setBkCoverUrl(b.coverUrl || '');
-                          setBkPdfId(b.pdfId || '');
-                          setBkGoogleDocUrl(b.googleDocUrl || '');
-                          setBkStock(b.stock !== false);
-                          setBkFeatured(Boolean(b.featured));
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                          setBookStudioTarget(b);
+                          setBookStudioOpen(true);
                         }}
                         className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-500/10 cursor-pointer"
-                        title="এডিট করুন"
+                        title="ফুল-পেজ স্টুডিওতে এডিট করুন"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -2021,14 +1862,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--dp-border)] text-xs font-semibold cursor-pointer">
                 <ImageIcon className="w-3.5 h-3.5" />
-                <span>কভার ছবি</span>
+                <span>গ্যালারি থেকে কভার</span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif"
                   className="hidden"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
-                    if (f) setPdfCoverUrl(await uploadImageAsset(f));
+                    e.target.value = '';
+                    if (f) {
+                      setBusy(true);
+                      try {
+                        setPdfCoverUrl(await uploadImageAsset(f));
+                        notify('পিডিএফ কভার ছবি যুক্ত হয়েছে!');
+                      } catch (err) {
+                        fail(err, 'কভার আপলোড ব্যর্থ');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }
                   }}
                 />
               </label>
@@ -2891,14 +2743,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#101a36] text-white text-xs font-bold cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
-                <span>পোস্টার আপলোড</span>
+                <span>গ্যালারি থেকে পোস্টার</span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif"
                   className="hidden"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
-                    if (f) setPsImageUrl(await uploadImageAsset(f));
+                    e.target.value = '';
+                    if (f) {
+                      setBusy(true);
+                      try {
+                        setPsImageUrl(await uploadImageAsset(f));
+                        notify('পোস্টার ছবি যুক্ত হয়েছে!');
+                      } catch (err) {
+                        fail(err, 'পোস্টার আপলোড ব্যর্থ');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }
                   }}
                 />
               </label>
@@ -3132,6 +2995,142 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           )}
         </div>
+      )}
+      {bookStudioOpen && (
+        <BookEditorPage
+          book={bookStudioTarget}
+          defaultAuthor={settings.authorName || 'শাহ সাব্বির'}
+          pdfs={pdfs}
+          showPlacementToggles
+          initialPopular={
+            bookStudioTarget
+              ? isBookPopular(bookStudioTarget, settings.popularBookIds)
+              : false
+          }
+          initialShowcase={
+            bookStudioTarget
+              ? isBookInShowcase(bookStudioTarget, settings.showcaseBookIds)
+              : false
+          }
+          onCancel={() => {
+            setBookStudioOpen(false);
+            setBookStudioTarget(null);
+          }}
+          onAiCoverGenerate={async ({ title, content, category, author, paletteIndex }) => {
+            try {
+              const token = await user!.getIdToken();
+              const resp = await fetch('/api/generate-cover-analysis', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ title, content, category }),
+              });
+              const data = (await resp.json()) as CoverAnalysis & { error?: string };
+              if (!resp.ok || data.error) throw new Error('fallback');
+              const blob = await renderAiCoverBlob({
+                title,
+                author,
+                category,
+                analysis: data,
+              });
+              return await uploadImageAsset(blob);
+            } catch {
+              return generateClassicBookCoverUrl({
+                title,
+                author,
+                paletteIndex,
+              });
+            }
+          }}
+          onSave={async (payload: BookEditorSavePayload) => {
+            const { draft, resolvedCoverUrl, isPopular, inShowcase } = payload;
+            let savedId = bookStudioTarget?.id || '';
+            const wasEdit = Boolean(bookStudioTarget);
+            if (bookStudioTarget && bookStudioTarget.id.startsWith('sb_')) {
+              await saveEntityEdit(
+                'book',
+                bookStudioTarget.id.slice(3),
+                buildSupabaseBookPatch(draft, resolvedCoverUrl)
+              );
+            } else if (bookStudioTarget) {
+              await updateDoc(doc(db, 'books', bookStudioTarget.id), {
+                ...buildFirestoreBookPayload(draft, resolvedCoverUrl),
+                updatedAt: Date.now(),
+              });
+              invalidateCache('col_books_100');
+            } else {
+              const newRef = await addDoc(collection(db, 'books'), {
+                ...buildFirestoreBookPayload(draft, resolvedCoverUrl),
+                createdAt: Date.now(),
+              });
+              savedId = newRef.id;
+              invalidateCache('col_books_100');
+            }
+
+            // Update popular / homepage showcase settings if toggled inside the editor
+            let nextSettings: SiteSettings = { ...settings };
+            let settingsChanged = false;
+            if (typeof isPopular === 'boolean' && savedId) {
+              const currentPop = isBookPopular(
+                bookStudioTarget || ({ id: savedId, featured: false } as Book),
+                settings.popularBookIds
+              );
+              if (isPopular !== currentPop) {
+                nextSettings = {
+                  ...nextSettings,
+                  popularBookIds: computeNextPopularIds(
+                    mergedCatalog,
+                    nextSettings.popularBookIds,
+                    savedId
+                  ),
+                };
+                settingsChanged = true;
+              }
+            }
+            if (typeof inShowcase === 'boolean' && savedId) {
+              const currentShow = isBookInShowcase(
+                bookStudioTarget || ({ id: savedId, featured: false } as Book),
+                settings.showcaseBookIds
+              );
+              if (inShowcase !== currentShow) {
+                nextSettings = {
+                  ...nextSettings,
+                  showcaseBookIds: computeNextShowcaseIds(
+                    mergedCatalog,
+                    nextSettings.popularBookIds,
+                    nextSettings.showcaseBookIds,
+                    savedId
+                  ),
+                };
+                settingsChanged = true;
+              }
+            }
+            if (settingsChanged) {
+              nextSettings = {
+                ...nextSettings,
+                assetVersion: (settings.assetVersion || 1) + 1,
+                updatedAt: Date.now(),
+              };
+              await setDoc(
+                doc(db, 'site_settings', 'main'),
+                sanitizeSiteSettingsForFirestore({ ...DEFAULT_SITE_SETTINGS, ...nextSettings })
+              );
+              invalidateCache('doc_site_settings_main');
+              onSettingsUpdated(nextSettings);
+            }
+
+            setBookStudioOpen(false);
+            setBookStudioTarget(null);
+            await onRefreshAll();
+            notify(
+              wasEdit
+                ? `«${draft.title.trim()}» সফলভাবে আপডেট হয়েছে!`
+                : `«${draft.title.trim()}» সফলভাবে প্রকাশিত হয়েছে!`
+            );
+          }}
+        />
       )}
     </div>
   );
